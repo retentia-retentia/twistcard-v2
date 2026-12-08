@@ -1,5 +1,5 @@
 // Espace admin TWIST : #admin, #admin/clients, #admin/clients/<id>, #admin/journal, #admin/marchands, #admin/admins
-import { Activity, ArrowLeft, Eye, Ban, CheckCircle2, ChevronRight, CreditCard, KeyRound, LayoutDashboard, LogOut, Pencil, Plus, RefreshCw, Search, ShieldCheck, Store, Trash2, UserCog, Users } from 'lucide-react'
+import { Activity, ArrowLeft, Eye, ExternalLink, Download, KeySquare, Receipt, Tag, Ban, CheckCircle2, ChevronRight, CreditCard, KeyRound, LayoutDashboard, LogOut, Pencil, Plus, RefreshCw, Search, ShieldCheck, Store, Trash2, UserCog, Users } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, categories, merchants as codeMerchants, type Merchant } from '../data'
 import { Logo } from '../components/Logo'
@@ -33,6 +33,21 @@ const EVENTS: Record<string, { fr: string; tone: 'plum' | 'orange' | 'green' | '
   admin_impersonate_start: { fr: 'Vue « comme le client » ouverte', tone: 'orange' },
   admin_impersonate_end: { fr: 'Vue « comme le client » fermée', tone: 'gray' },
   clients_sync: { fr: 'Synchro des clients', tone: 'plum' },
+  pay_intent: { fr: 'Paiement créé par le marchand', tone: 'gray' },
+  pay_otp_sent: { fr: 'Paiement : code SMS envoyé', tone: 'gray' },
+  pay_authorized: { fr: 'Paiement autorisé, à approuver', tone: 'orange' },
+  pay_declined: { fr: 'Paiement refusé', tone: 'orange' },
+  pay_fail: { fr: 'Paiement : essai raté', tone: 'orange' },
+  admin_tx_approve: { fr: 'Transaction approuvée', tone: 'green' },
+  admin_tx_decline: { fr: 'Transaction refusée', tone: 'orange' },
+  admin_tx_settle: { fr: 'Transaction reflétée par le fournisseur', tone: 'plum' },
+  admin_tx_release: { fr: 'Réserve libérée', tone: 'gray' },
+  admin_merchant_key: { fr: 'Clé API marchand créée', tone: 'plum' },
+  admin_merchant_key_revoked: { fr: 'Clé API marchand révoquée', tone: 'orange' },
+  admin_merchant_webhook: { fr: 'Webhook marchand modifié', tone: 'gray' },
+  admin_marketing_update: { fr: 'Préférences marketing modifiées', tone: 'plum' },
+  admin_note: { fr: 'Note ajoutée', tone: 'gray' },
+  admin_clients_export: { fr: 'Export de clients', tone: 'plum' },
   admin_sync_now: { fr: 'Synchro lancée à la main', tone: 'plum' },
   admin_merchants_import: { fr: 'Marchands importés', tone: 'plum' },
   admin_account_create: { fr: 'Compte admin créé', tone: 'plum' },
@@ -93,6 +108,7 @@ function AdminShell({ admin, onLogout }: { admin: Admin; onLogout: () => void })
   const nav = [
     { id: 'tableau', label: 'Tableau de bord', icon: LayoutDashboard },
     { id: 'clients', label: 'Clients', icon: Users },
+    { id: 'transactions', label: 'Transactions', icon: Receipt },
     { id: 'journal', label: 'Journal des actions', icon: Activity },
     { id: 'marchands', label: 'Marchands', icon: Store },
     ...(isSuper ? [{ id: 'admins', label: 'Admins', icon: UserCog }] : []),
@@ -100,6 +116,8 @@ function AdminShell({ admin, onLogout }: { admin: Admin; onLogout: () => void })
   const page = (() => {
     if (section === 'clients' && parts[2]) return <ClientDetail id={parts[2]} isSuper={isSuper} />
     if (section === 'clients') return <Clients isSuper={isSuper} />
+    if (section === 'transactions' && parts[2]) return <TxDetail id={parts[2]} />
+    if (section === 'transactions') return <Transactions />
     if (section === 'journal') return <Journal />
     if (section === 'marchands') return <Merchants isSuper={isSuper} />
     if (section === 'admins' && isSuper) return <Admins me={admin} />
@@ -153,20 +171,21 @@ function Dashboard() {
     { label: 'Cartes actives', value: s.active_cards, sub: 'selon le fournisseur' },
     { label: 'Clients connectés (7 j)', value: s.logins_7d, sub: `${s.codes_7d} TWIST CODE affichés` },
     { label: 'Mots de passe ratés (24 h)', value: s.fails_24h, sub: `${s.blocked} accès bloqués`, warn: s.fails_24h > 10 },
+    { label: 'Transactions à approuver', value: s.tx_pending, sub: `${money(s.reserved_total)} réservés`, warn: s.tx_pending > 0, href: '#admin/transactions' },
     { label: 'Marchands en ligne', value: s.merchants, sub: s.merchants ? 'gérés ici' : 'liste du code (à importer)' },
   ] : []
   return (
     <div>
       <Header eyebrow="Admin" title="Tableau de bord" />
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
         {tiles.map(t => (
-          <div key={t.label} className="surface p-5">
+          <a key={t.label} href={(t as { href?: string }).href} className="surface block p-5">
             <p className="text-sm muted">{t.label}</p>
             <p className={`mt-1 text-3xl font-extrabold tabular-nums tracking-tight ${t.warn ? 'text-twist-magenta' : ''}`}>{t.value}</p>
             <p className="mt-1 text-xs muted">{t.sub}</p>
-          </div>
+          </a>
         ))}
-        {!s && Array.from({ length: 5 }).map((_, i) => <div key={i} className="surface h-28 animate-pulse" />)}
+        {!s && Array.from({ length: 6 }).map((_, i) => <div key={i} className="surface h-28 animate-pulse" />)}
       </div>
       <section className="surface mt-6 p-5 sm:p-6">
         <div className="mb-3 flex items-center justify-between"><h2 className="h2">Dernières actions des clients</h2><a href="#admin/journal" className="text-sm font-semibold underline">Tout le journal</a></div>
@@ -198,17 +217,29 @@ function Clients({ isSuper }: { isSuper: boolean }) {
   const [q, setQ] = useState(''); const [items, setItems] = useState<Row[] | null>(null)
   const [page, setPage] = useState(0); const [more, setMore] = useState(false)
   const [tick, setTick] = useState(0); const refresh = useCallback(() => setTick(t => t + 1), [])
+  const [tag, setTag] = useState(''); const [tagList, setTagList] = useState<Row[]>([])
+  useEffect(() => { api<{ items: Row[] }>('/api/admin/tags').then(r => r.ok && setTagList(r.data.items)) }, [tick])
   useEffect(() => {
     const id = setTimeout(async () => {
-      const r = await api<{ items: Row[]; more: boolean }>(`/api/admin/clients?q=${encodeURIComponent(q)}&page=${page}`)
+      const r = await api<{ items: Row[]; more: boolean }>(`/api/admin/clients?q=${encodeURIComponent(q)}&page=${page}&tag=${encodeURIComponent(tag)}`)
       if (r.ok) { setItems(r.data.items); setMore(r.data.more) }
     }, 250)
     return () => clearTimeout(id)
-  }, [q, page, tick])
+  }, [q, page, tick, tag])
   return (
     <div>
       <Header eyebrow="Admin" title="Clients" />
       <SyncPanel isSuper={isSuper} onDone={refresh} />
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <select className="rounded-2xl bg-white px-3 py-2.5 text-sm font-semibold ring-1 ring-plum-900/10 dark:bg-white/6" value={tag} onChange={e => { setTag(e.target.value); setPage(0) }} aria-label="Filtrer par étiquette">
+          <option value="">Toutes les étiquettes</option>{tagList.map(t => <option key={t.t} value={t.t}>{t.t} ({t.n})</option>)}
+        </select>
+        {isSuper && <>
+          <a className="btn-ghost !min-h-10" href={`/api/admin/clients/export?tag=${encodeURIComponent(tag)}`}><Download size={16} />Exporter (CSV)</a>
+          <a className="btn-ghost !min-h-10" href={`/api/admin/clients/export?consent=email&tag=${encodeURIComponent(tag)}`}>Consentement courriel</a>
+          <a className="btn-ghost !min-h-10" href={`/api/admin/clients/export?consent=sms&tag=${encodeURIComponent(tag)}`}>Consentement SMS</a>
+        </>}
+      </div>
       <div className="relative mb-4 max-w-md">
         <Search size={18} className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 muted" />
         <input className="input pl-11" placeholder="Nom, courriel, téléphone, no de prêt ou de carte" value={q} onChange={e => { setQ(e.target.value); setPage(0) }} aria-label="Rechercher un client" />
@@ -284,6 +315,246 @@ function SyncPanel({ isSuper, onDone }: { isSuper: boolean; onDone: () => void }
   )
 }
 
+/* ---------- transactions marchands ---------- */
+const TX_STATUS: Record<string, { fr: string; tone: 'plum' | 'orange' | 'green' | 'gray' }> = {
+  created: { fr: 'Créée', tone: 'gray' }, otp_sent: { fr: 'Code SMS envoyé', tone: 'gray' },
+  pending_approval: { fr: 'À approuver', tone: 'orange' }, approved: { fr: 'Approuvée', tone: 'green' },
+  settled: { fr: 'Reflétée au solde', tone: 'plum' }, declined: { fr: 'Refusée', tone: 'gray' },
+  expired: { fr: 'Expirée', tone: 'gray' }, cancelled: { fr: 'Réserve libérée', tone: 'gray' },
+}
+const DECLINE: Record<string, string> = { insufficient_credit: 'crédit insuffisant', card_inactive: 'carte inactive', too_many_attempts: 'trop d’essais', admin: 'refusée par un admin', card: 'carte invalide', otp: 'code SMS invalide', twist_code: 'TWIST CODE invalide' }
+const TxBadge = ({ st }: { st: string }) => <Badge tone={TX_STATUS[st]?.tone ?? 'gray'}>{TX_STATUS[st]?.fr ?? st}</Badge>
+
+function Transactions() {
+  const [st, setSt] = useState('pending_approval')
+  const [items, setItems] = useState<Row[] | null>(null)
+  const [page, setPage] = useState(0); const [more, setMore] = useState(false)
+  useEffect(() => {
+    setItems(null)
+    api<{ items: Row[]; more: boolean }>(`/api/admin/transactions?status=${st}&page=${page}`).then(r => { if (r.ok) { setItems(r.data.items); setMore(r.data.more) } })
+  }, [st, page])
+  const tabs: [string, string][] = [['pending_approval', 'À approuver'], ['approved', 'Approuvées'], ['declined', 'Refusées'], ['settled', 'Reflétées'], ['', 'Toutes']]
+  return (
+    <div>
+      <Header eyebrow="Admin" title="Transactions" />
+      <p className="-mt-3 mb-4 max-w-3xl text-sm muted">Paiements faits avec la carte TWIST chez les marchands externes. Une transaction autorisée réserve son montant sur la carte jusqu’à ce qu’elle soit refusée, ou reflétée par le fournisseur dans available_credit (qui n’est jamais modifié ici).</p>
+      <div className="mb-4 flex flex-wrap gap-2" role="tablist">
+        {tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={st === k} onClick={() => { setSt(k); setPage(0) }} className={`rounded-full px-4 py-2 text-sm font-semibold ${st === k ? 'bg-plum-800 text-white' : 'bg-plum-900/5 dark:bg-white/8'}`}>{l}</button>)}
+      </div>
+      <div className="surface overflow-x-auto">
+        <table className="w-full min-w-[860px] text-left text-sm">
+          <thead className="text-xs tracking-wide uppercase muted"><tr className="border-b border-plum-900/8 dark:border-white/8">
+            <th className="px-5 py-3">Date</th><th className="px-3 py-3">Marchand</th><th className="px-3 py-3">Client</th><th className="px-3 py-3 text-right">Montant</th><th className="px-3 py-3">État</th><th className="px-3 py-3">Crédit au moment</th><th />
+          </tr></thead>
+          <tbody>
+            {items?.map(t => (
+              <tr key={t.id} className="cursor-pointer border-b border-plum-900/6 last:border-0 hover:bg-plum-50/60 dark:border-white/6 dark:hover:bg-white/4" onClick={() => { location.hash = `admin/transactions/${t.id}` }}>
+                <td className="px-5 py-3 text-xs muted">{fmtDate(t.authorized_at || t.created_at)}</td>
+                <td className="px-3 py-3"><p className="font-semibold">{t.merchant_name || t.merchant_id}</p><p className="text-xs muted">{t.order_id ? `Commande ${t.order_id}` : '—'}</p></td>
+                <td className="px-3 py-3">{t.client_id ? <a href={`#admin/clients/${t.client_id}`} onClick={e => e.stopPropagation()} className="hover:underline">{[t.first_name, t.last_name].filter(Boolean).join(' ')}</a> : '—'}<p className="font-mono text-xs muted">{t.card_last4 ? `•••• ${t.card_last4}` : ''}</p></td>
+                <td className="px-3 py-3 text-right font-semibold tabular-nums">{money(t.amount)}</td>
+                <td className="px-3 py-3"><TxBadge st={t.status} />{t.decline_reason && <p className="mt-1 text-xs muted">{DECLINE[t.decline_reason] ?? t.decline_reason}</p>}</td>
+                <td className="px-3 py-3 text-xs muted tabular-nums">{t.available_at_auth != null ? <>{money(t.available_at_auth)} − {money(t.reserved_at_auth)} réservés</> : '—'}</td>
+                <td className="px-3 py-3"><ChevronRight size={16} className="muted" /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {items && !items.length && <div className="p-6"><Empty>Aucune transaction ici.</Empty></div>}
+        {!items && <div className="p-10 text-center muted">Chargement…</div>}
+      </div>
+      <div className="mt-4 flex justify-end gap-2">
+        <button className="btn-ghost !min-h-10" disabled={page === 0} onClick={() => setPage(p => p - 1)}>Plus récent</button>
+        <button className="btn-ghost !min-h-10" disabled={!more} onClick={() => setPage(p => p + 1)}>Plus ancien</button>
+      </div>
+    </div>
+  )
+}
+
+function TxDetail({ id }: { id: string }) {
+  const [d, setD] = useState<Row | null>(null)
+  const [note, setNote] = useState(''); const [busy, setBusy] = useState(''); const [msg, setMsg] = useState('')
+  const load = useCallback(async () => { const r = await api(`/api/admin/transactions/${id}`); setD(r.ok ? r.data : { error: true }) }, [id])
+  useEffect(() => { load() }, [load])
+  const act = async (a: string) => {
+    if (a === 'decline' && !confirm('Refuser cette transaction? La réserve sera libérée et le marchand avisé.')) return
+    setBusy(a); const r = await api(`/api/admin/transactions/${id}/${a}`, { note }); setBusy('')
+    setMsg(r.ok ? 'Fait, et inscrit au journal.' : 'Action impossible : la transaction a changé d’état.'); setNote(''); load()
+  }
+  if (!d) return <p className="muted">Chargement…</p>
+  if (d.error) return <Empty>Transaction introuvable.</Empty>
+  const t = d.tx, mer = d.merchant, c = d.client, l = d.loan
+  const avail = l ? Number(l.available_credit) : null
+  return (
+    <div>
+      <a href="#admin/transactions" className="mb-4 inline-flex items-center gap-2 text-sm font-semibold muted hover:underline"><ArrowLeft size={16} />Transactions</a>
+      <Header eyebrow={t.id} title={`${money(t.amount)} chez ${mer?.data?.name || t.merchant_id}`}><TxBadge st={t.status} /></Header>
+      {msg && <p className="mb-4 rounded-2xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300" role="status">{msg}</p>}
+      {(t.status === 'pending_approval' || t.status === 'approved') && (
+        <section className="surface mb-6 p-5 sm:p-6">
+          <h2 className="h2">{t.status === 'pending_approval' ? 'Décision' : 'Suivi de la réserve'}</h2>
+          <p className="mt-1 text-sm muted">{t.status === 'pending_approval'
+            ? 'Approuver garde le montant réservé jusqu’à ce que le fournisseur le reflète dans available_credit. Refuser libère la réserve. Le marchand est avisé dans les deux cas.'
+            : 'Quand le fournisseur a reflété cet achat dans available_credit, marquez-le pour libérer la réserve (sinon le montant compterait deux fois).'}</p>
+          <label htmlFor="txn" className="label mt-4">Note (optionnelle, gardée au journal)</label>
+          <input id="txn" className="input" value={note} onChange={e => setNote(e.target.value)} />
+          <div className="mt-4 flex flex-wrap gap-2">
+            {t.status === 'pending_approval' && <><button className="btn-primary" disabled={!!busy} onClick={() => act('approve')}><CheckCircle2 size={16} />Approuver</button><button className="btn-dark" disabled={!!busy} onClick={() => act('decline')}><Ban size={16} />Refuser</button></>}
+            {t.status === 'approved' && <><button className="btn-primary" disabled={!!busy} onClick={() => act('settle')}>Reflétée par le fournisseur</button><button className="btn-ghost" disabled={!!busy} onClick={() => act('release')}>Libérer la réserve (annulée)</button></>}
+          </div>
+        </section>
+      )}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <section className="surface p-5 sm:p-6">
+          <h2 className="h2 mb-3">Transaction</h2>
+          <Dl rows={[
+            ['Montant', money(t.amount)], ['Commande', t.order_id], ['Description', t.description],
+            ['Lien vers la commande', t.order_url ? <a href={t.order_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline">Ouvrir <ExternalLink size={14} /></a> : null],
+            ['Créée', fmtDate(t.created_at)], ['Autorisée (SMS + TWIST CODE)', fmtDate(t.authorized_at)],
+            ['Décision', t.decided_at ? `${fmtDate(t.decided_at)} par ${t.decided_by_email ?? '—'}` : null], ['Note', t.decision_note],
+            ['Motif du refus', t.decline_reason ? DECLINE[t.decline_reason] ?? t.decline_reason : null], ['Webhook au marchand', t.webhook_status],
+          ]} />
+        </section>
+        <section className="surface p-5 sm:p-6">
+          <h2 className="h2 mb-3">Carte et crédit</h2>
+          <Dl rows={[
+            ['Client', c ? <a href={`#admin/clients/${c.id}`} className="underline">{[c.first_name, c.last_name].filter(Boolean).join(' ')}</a> : null],
+            ['Carte', t.card_last4 ? `•••• ${t.card_last4}` : null], ['Carte active', d.cardActive == null ? null : d.cardActive ? 'Oui' : 'Non'],
+            ['available_credit (fournisseur)', avail != null ? money(avail) : null],
+            ['Réservé (à approuver + approuvé)', money(d.reserved)],
+            ['Disponible pour achats', avail != null ? money(avail - Number(d.reserved)) : null],
+            ['Au moment de l’autorisation', t.available_at_auth != null ? `${money(t.available_at_auth)} − ${money(t.reserved_at_auth)} réservés` : null],
+            ['Copié du fournisseur le', l ? fmtDate(l.synced_at) : null],
+          ]} />
+        </section>
+        <section className="surface p-5 sm:p-6">
+          <h2 className="h2 mb-3">Marchand</h2>
+          <Dl rows={[
+            ['Nom', mer?.data?.name ?? t.merchant_id],
+            ['Site', mer?.data?.url ? <a href={mer.data.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline">{mer.data.domain || mer.data.url} <ExternalLink size={14} /></a> : null],
+            ['Fiche marchand', <a href="#admin/marchands" className="underline">Marchands</a>], ['Clé API', mer?.api_key_hint], ['Webhook', mer?.webhook_url],
+          ]} />
+        </section>
+        <section className="surface p-5 sm:p-6">
+          <h2 className="h2 mb-3">Historique</h2>
+          {d.activity.length ? <ActivityList items={d.activity} /> : <Empty>Rien pour l’instant.</Empty>}
+        </section>
+      </div>
+    </div>
+  )
+}
+
+function MerchantKey({ m, onClose }: { m: MRow & { api_key_hint?: string; webhook_url?: string }; onClose: () => void }) {
+  const [hook, setHook] = useState(m.webhook_url ?? '')
+  const [res, setRes] = useState<{ api_key: string; signing_secret: string } | null>(null)
+  const [msg, setMsg] = useState('')
+  const origin = location.origin
+  const gen = async () => {
+    if (m.api_key_hint && !confirm('Créer une nouvelle clé? L’ancienne cessera de fonctionner tout de suite.')) return
+    const r = await api<{ api_key: string; signing_secret: string }>(`/api/admin/merchants/${m.id}/api-key`, { webhook_url: hook })
+    if (r.ok) setRes(r.data); else setMsg('Adresse de webhook invalide (https seulement).')
+  }
+  const saveHook = async () => { const r = await api(`/api/admin/merchants/${m.id}/api-key`, { webhook_url: hook, rotate: false }); setMsg(r.ok ? 'Webhook enregistré.' : 'Adresse de webhook invalide.') }
+  const revoke = async () => { if (!confirm('Révoquer la clé? Le marchand ne pourra plus créer de paiements.')) return; await api(`/api/admin/merchants/${m.id}/api-key/revoke`, {}); onClose() }
+  return (
+    <Modal open onClose={onClose} title={`Paiement TWIST : ${m.data.name}`} wide>
+      <div className="grid gap-4 text-sm">
+        <p className="muted">Le marchand crée un paiement depuis son serveur avec sa clé secrète, puis envoie le client sur la page de paiement TWIST. Le client y entre sa carte, son TWIST CODE et un code SMS. Le marchand ne voit jamais ces informations.</p>
+        <p>Clé actuelle : <span className="font-mono">{m.api_key_hint || 'aucune'}</span></p>
+        <div><label htmlFor="wh" className="label">Webhook (optionnel) : adresse avisée à chaque changement d’état</label><input id="wh" className="input" placeholder="https://boutique.ca/twist/webhook" value={hook} onChange={e => setHook(e.target.value)} /></div>
+        {msg && <p role="status" className="font-semibold">{msg}</p>}
+        {res && (
+          <div className="rounded-2xl bg-amber-50 p-4 dark:bg-amber-500/10">
+            <p className="font-semibold">Copiez ces valeurs maintenant : elles ne seront plus affichées.</p>
+            <p className="mt-2">Clé API : <code className="font-mono break-all select-all">{res.api_key}</code></p>
+            <p className="mt-1">Secret de signature du webhook : <code className="font-mono break-all select-all">{res.signing_secret}</code></p>
+          </div>
+        )}
+        <details className="rounded-2xl bg-plum-900/4 p-4 dark:bg-white/5">
+          <summary className="cursor-pointer font-semibold">Intégration (pour le développeur de la boutique)</summary>
+          <pre className="mt-3 overflow-x-auto text-xs">{`POST ${origin}/api/pay/intents
+Authorization: Bearer <clé API>
+Content-Type: application/json
+
+{ "amount": 149.99, "order_id": "1042",
+  "order_url": "https://boutique.ca/admin/commandes/1042",
+  "description": "Banc ajustable",
+  "return_url": "https://boutique.ca/merci" }
+
+→ 201 { "id": "tx_…", "status": "created", "checkout_url": "${origin}/#payer/tx_…" }
+Redirigez le client vers checkout_url. Au retour : ?twist_tx=…&twist_status=pending_approval|declined
+Vérifiez toujours l'état côté serveur : GET ${origin}/api/pay/intents/<id> (même clé).
+États : pending_approval → approved | declined. Expédiez seulement quand approved.
+Webhook : POST JSON { type: "transaction.<état>", data }, en-tête X-Twist-Signature = HMAC-SHA256(secret, corps).`}</pre>
+        </details>
+        <div className="flex flex-wrap justify-end gap-2">
+          {m.api_key_hint && <button className="btn-ghost" onClick={revoke}>Révoquer la clé</button>}
+          {m.api_key_hint && <button className="btn-ghost" onClick={saveHook}>Enregistrer le webhook</button>}
+          <button className="btn-primary" onClick={gen}><KeySquare size={16} />{m.api_key_hint ? 'Créer une nouvelle clé' : 'Créer la clé API'}</button>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+/* ---------- fiche client : marketing et achats ---------- */
+function ClientMarketing({ c, notes, onSaved }: { c: Row; notes: Row[]; onSaved: () => void }) {
+  const [email, setEmail] = useState<boolean>(!!c.marketing_email)
+  const [sms, setSms] = useState<boolean>(!!c.marketing_sms)
+  const [lang, setLang] = useState<string>(c.lang || c.ac_fields?.lang || 'fr')
+  const [tags, setTags] = useState<string[]>(c.tags || [])
+  const [tag, setTag] = useState(''); const [note, setNote] = useState(''); const [msg, setMsg] = useState('')
+  const [ac, setAc] = useState<Row | null>(null)
+  useEffect(() => { api(`/api/admin/clients/${c.id}/ac`).then(r => setAc(r.ok ? r.data : { available: false })) }, [c.id])
+  const save = async (next?: Partial<{ email: boolean; sms: boolean; lang: string; tags: string[] }>) => {
+    const v = { email, sms, lang, tags, ...next }
+    const r = await api(`/api/admin/clients/${c.id}/marketing`, { marketing_email: v.email, marketing_sms: v.sms, lang: v.lang, tags: v.tags })
+    setMsg(r.ok ? 'Enregistré.' : 'Enregistrement impossible.'); onSaved()
+  }
+  const addTag = () => { const x = tag.trim().toLowerCase(); if (!x || tags.includes(x)) return; const n = [...tags, x]; setTags(n); setTag(''); save({ tags: n }) }
+  const addNote = async () => { if (!note.trim()) return; await api(`/api/admin/clients/${c.id}/notes`, { body: note }); setNote(''); onSaved() }
+  return (
+    <section className="surface mt-6 p-5 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="h2">Marketing</h2>{msg && <span className="text-sm font-semibold muted" role="status">{msg}</span>}</div>
+      <div className="mt-4 grid gap-6 lg:grid-cols-2">
+        <div className="grid gap-3">
+          <label className="flex items-center justify-between gap-3 rounded-2xl bg-plum-900/4 p-3 text-sm font-medium dark:bg-white/5">Accepte les courriels promotionnels<Toggle checked={email} onChange={v => { setEmail(v); save({ email: v }) }} label="Courriels promotionnels" /></label>
+          <label className="flex items-center justify-between gap-3 rounded-2xl bg-plum-900/4 p-3 text-sm font-medium dark:bg-white/5">Accepte les SMS promotionnels<Toggle checked={sms} onChange={v => { setSms(v); save({ sms: v }) }} label="SMS promotionnels" /></label>
+          <div className="flex items-center justify-between gap-3 rounded-2xl bg-plum-900/4 p-3 text-sm font-medium dark:bg-white/5">Langue
+            <select className="rounded-xl bg-white px-3 py-1.5 dark:bg-plum-950" value={lang} onChange={e => { setLang(e.target.value); save({ lang: e.target.value }) }} aria-label="Langue"><option value="fr">Français</option><option value="en">English</option></select>
+          </div>
+          <div>
+            <p className="label">Étiquettes (segments)</p>
+            <div className="flex flex-wrap gap-2">
+              {tags.map(x => <button key={x} className="inline-flex items-center gap-1 rounded-full bg-plum-100 px-3 py-1 text-xs font-semibold text-plum-800 dark:bg-white/10 dark:text-plum-100" onClick={() => { const n = tags.filter(y => y !== x); setTags(n); save({ tags: n }) }} aria-label={`Retirer ${x}`}><Tag size={12} />{x} ×</button>)}
+              <form onSubmit={e => { e.preventDefault(); addTag() }} className="flex gap-1"><input className="input !min-h-9 !py-1 text-sm" placeholder="vip, relance…" value={tag} onChange={e => setTag(e.target.value)} aria-label="Nouvelle étiquette" /><button className="btn-ghost !min-h-9">Ajouter</button></form>
+            </div>
+          </div>
+          <p className="text-xs muted">Ces préférences sont gardées dans la v2 et servent aux exports. Rien n’est écrit dans ActiveCampaign.</p>
+        </div>
+        <div>
+          <p className="label">ActiveCampaign (lecture)</p>
+          {!ac && <p className="text-sm muted">Chargement…</p>}
+          {ac && !ac.available && <p className="text-sm muted">Pas de contact ActiveCampaign relié, ou synchro non configurée.</p>}
+          {ac?.available && (
+            <div className="grid gap-2 text-sm">
+              <a href={ac.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold underline">Ouvrir le contact dans ActiveCampaign <ExternalLink size={14} /></a>
+              <Dl rows={[['Dernière ouverture', ac.lastOpen ? fmtDate(ac.lastOpen) : null], ['Dernier clic', ac.lastClick ? fmtDate(ac.lastClick) : null], ['Courriels reçus', ac.sent != null ? String(ac.sent) : null], ['Consentement SMS (AC)', ac.smsConsent != null ? String(ac.smsConsent) : null]]} />
+              <p className="label mt-2">Étiquettes AC</p><div className="flex flex-wrap gap-1">{ac.tags.length ? ac.tags.map((x: string) => <Badge key={x} tone="gray">{x}</Badge>) : <span className="muted">aucune</span>}</div>
+              <p className="label mt-2">Listes AC</p><ul className="grid gap-1">{ac.lists.map((x: Row) => <li key={x.id}>{x.name} <span className="muted">({x.status})</span></li>)}</ul>
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="mt-6">
+        <p className="label">Notes internes</p>
+        <div className="flex gap-2"><input className="input" placeholder="Ex. a appelé pour une hausse de limite" value={note} onChange={e => setNote(e.target.value)} onKeyDown={e => e.key === 'Enter' && addNote()} aria-label="Nouvelle note" /><button className="btn-dark" onClick={addNote}>Ajouter</button></div>
+        <ul className="mt-3 grid gap-2">{notes.map(n => <li key={n.id} className="rounded-2xl bg-plum-900/4 p-3 text-sm dark:bg-white/5"><p>{n.body}</p><p className="mt-1 text-xs muted">{fmtDate(n.at)} · {n.admin_email}</p></li>)}</ul>
+      </div>
+    </section>
+  )
+}
+
 function ClientDetail({ id, isSuper }: { id: string; isSuper: boolean }) {
   const [d, setD] = useState<Row | null>(null)
   const [busy, setBusy] = useState('')
@@ -326,6 +597,14 @@ function ClientDetail({ id, isSuper }: { id: string; isSuper: boolean }) {
           <button className="btn-primary !min-h-10" onClick={impersonate}><Eye size={16} />Voir comme le client</button>{c.blocked ? <Badge tone="orange">Accès bloqué</Badge> : <Badge tone="green">Accès actif</Badge>}{c.has_password ? <Badge tone="plum">Mot de passe créé</Badge> : <Badge tone="gray">Connexion SMS seulement</Badge>}</div>
       </Header>
       {msg && <p className="mb-4 rounded-2xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300" role="status">{msg}</p>}
+      <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
+        {[
+          ['Disponible pour achats', loan ? money(Number(loan.available_credit) - Number(d.reserved)) : '—', d.reserved > 0 ? `${money(loan?.available_credit)} − ${money(d.reserved)} réservés` : 'aucune réserve'],
+          ['Carte', d.cardActive == null ? '—' : d.cardActive ? 'Active' : 'Inactive', loan?.product_description || ''],
+          ['Achats TWIST', String(d.stats.purchases), `${money(d.stats.spent)} au total`],
+          ['Connexions', String(d.stats.logins), `${d.stats.codes} TWIST CODE affichés`],
+        ].map(([l, v, sub]) => <div key={l} className="surface p-4"><p className="text-xs muted">{l}</p><p className={`mt-1 text-2xl font-extrabold tabular-nums ${v === 'Inactive' ? 'text-twist-magenta' : ''}`}>{v}</p><p className="mt-0.5 text-xs muted">{sub}</p></div>)}
+      </div>
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <section className="surface p-5 sm:p-6">
           <h2 className="h2 mb-3">Profil</h2>
@@ -373,6 +652,20 @@ function ClientDetail({ id, isSuper }: { id: string; isSuper: boolean }) {
         {!isSuper && <p className="mt-2 text-xs muted">Bloquer, déconnecter et réinitialiser sont réservés au super admin.</p>}
       </section>
       <section className="surface mt-6 p-5 sm:p-6">
+        <h2 className="h2 mb-3">Achats chez les marchands</h2>
+        {d.tx.length ? (
+          <ul className="divide-y divide-plum-900/6 dark:divide-white/6">
+            {d.tx.map((t: Row) => (
+              <li key={t.id}><a href={`#admin/transactions/${t.id}`} className="flex flex-wrap items-center gap-3 py-2.5 text-sm hover:underline">
+                <span className="w-40 text-xs muted">{fmtDate(t.authorized_at || t.created_at)}</span><span className="font-semibold">{t.merchant_name}</span>
+                <span className="muted">{t.order_id ? `#${t.order_id}` : ''}</span><span className="ml-auto font-semibold tabular-nums">{money(t.amount)}</span><TxBadge st={t.status} />
+              </a></li>
+            ))}
+          </ul>
+        ) : <Empty>Aucun achat avec la carte TWIST pour l’instant.</Empty>}
+      </section>
+      <ClientMarketing c={c} notes={d.notes} onSaved={load} />
+      <section className="surface mt-6 p-5 sm:p-6">
         <h2 className="h2 mb-3">Actions du client</h2>
         {d.activity.length ? <ActivityList items={d.activity} /> : <Empty>Aucune action enregistrée.</Empty>}
       </section>
@@ -416,6 +709,7 @@ function Merchants({ isSuper }: { isSuper: boolean }) {
   const [items, setItems] = useState<MRow[] | null>(null)
   const [edit, setEdit] = useState<null | { row: Partial<MRow>; data: Merchant }>(null)
   const [msg, setMsg] = useState('')
+  const [keyFor, setKeyFor] = useState<MRow | null>(null)
   const load = useCallback(async () => { const r = await api<{ items: MRow[] }>('/api/admin/merchants'); if (r.ok) setItems(r.data.items) }, [])
   useEffect(() => { load() }, [load])
   const importCode = async () => {
@@ -458,6 +752,7 @@ function Merchants({ isSuper }: { isSuper: boolean }) {
                   <td className="px-3 py-3 tabular-nums">{m.sort}</td>
                   <td className="px-3 py-3"><Toggle checked={m.active} onChange={() => toggle(m)} label={`${m.data.name} en ligne`} /></td>
                   <td className="px-3 py-3"><div className="flex justify-end gap-1">
+                    {isSuper && <button className={`grid h-9 w-9 place-items-center rounded-xl hover:bg-plum-900/5 ${(m as Row).api_key_hint ? 'text-emerald-600' : ''}`} aria-label={`Paiement TWIST et clé API de ${m.data.name}`} title={(m as Row).api_key_hint ? `Clé ${(m as Row).api_key_hint}` : 'Créer une clé API de paiement'} onClick={() => setKeyFor(m)}><KeySquare size={16} /></button>}
                     <button className="grid h-9 w-9 place-items-center rounded-xl hover:bg-plum-900/5" aria-label={`Modifier ${m.data.name}`} onClick={() => setEdit({ row: m, data: { ...blankMerchant(), ...m.data } })}><Pencil size={16} /></button>
                     {isSuper && <button className="grid h-9 w-9 place-items-center rounded-xl text-twist-magenta hover:bg-plum-900/5" aria-label={`Supprimer ${m.data.name}`} onClick={() => del(m)}><Trash2 size={16} /></button>}
                   </div></td>
@@ -468,6 +763,7 @@ function Merchants({ isSuper }: { isSuper: boolean }) {
         </div>
       )}
       {edit && <MerchantForm init={edit} onClose={() => setEdit(null)} onSave={save} />}
+      {keyFor && <MerchantKey m={keyFor} onClose={() => { setKeyFor(null); load() }} />}
     </div>
   )
 }

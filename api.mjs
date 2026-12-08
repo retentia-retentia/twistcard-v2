@@ -10,12 +10,13 @@ import pg from 'pg';
 import { randomBytes, createHash, scrypt as _scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { handleAdmin, bootstrapAdmin } from './admin.mjs';
+import { handlePay, migratePay, reservedFor } from './pay.mjs';
 const scrypt = promisify(_scrypt);
 
 const STATUS_URL = (process.env.STATUS_URL || 'https://twist-status-server.onrender.com').replace(/\/$/, '');
 const OTP_URL = (process.env.OTP_URL || 'https://twilio-otp-server.onrender.com').replace(/\/$/, '');
 const STATUS_GET_KEY = process.env.STATUS_GET_KEY || '';
-const ALLOWED = (process.env.ALLOWED_PHONES || '').split(',').map(s => s.replace(/\D/g, '').slice(-10)).filter(Boolean);
+export const ALLOWED = (process.env.ALLOWED_PHONES || '').split(',').map(s => s.replace(/\D/g, '').slice(-10)).filter(Boolean);
 const SESSION_DAYS = 30;
 const RESYNC_MS = 5 * 60 * 1000;
 
@@ -28,6 +29,7 @@ export const pool = apiEnabled
 export async function migrate() {
   if (!pool) return;
   await migrateSchema();
+  await migratePay();
   await bootstrapAdmin();
 }
 async function migrateSchema() {
@@ -76,6 +78,14 @@ async function migrateSchema() {
     alter table clients add column if not exists imported_at timestamptz;
     alter table clients add column if not exists ac_updated_at timestamptz;
     alter table clients add column if not exists ac_fields jsonb;
+    alter table clients add column if not exists marketing_email boolean;
+    alter table clients add column if not exists marketing_sms boolean;
+    alter table clients add column if not exists tags text[] not null default '{}';
+    alter table clients add column if not exists lang text;
+    create table if not exists client_notes (
+      id bigserial primary key, client_id bigint not null references clients(id) on delete cascade,
+      admin_id bigint, body text not null, at timestamptz not null default now()
+    );
     create table if not exists kv (k text primary key, v jsonb, updated_at timestamptz not null default now());
     alter table audit add column if not exists admin_id bigint;
     alter table audit add column if not exists ip text;
@@ -131,7 +141,10 @@ export const cardNumberFromLoan = (loanId) => {
 export function json(res, status, body, headers = {}) {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  for (const [k, v] of Object.entries(headers)) res.setHeader(k, v);
+  for (const [k, v] of Object.entries(headers)) {
+    const prev = k === 'Set-Cookie' ? res.getHeader('Set-Cookie') : null; // garder les cookies déjà posés
+    res.setHeader(k, prev ? [].concat(prev, v) : v);
+  }
   res.end(JSON.stringify(body));
 }
 export async function readBody(req, max = 10_000) {
@@ -236,12 +249,12 @@ async function clientByEmail(email) {
   row = (await pool.query('select id, phone_last10, password_hash, blocked from clients where id=$1', [id])).rows[0];
   return row || null;
 }
-async function sendSms(l10) {
+export async function sendSms(l10) {
   const r = await fetch(`${OTP_URL}/send-otp`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: l10 }), signal: AbortSignal.timeout(20_000) });
   const j = await r.json().catch(() => ({}));
   return Boolean(j.success);
 }
-async function checkSms(l10, code) {
+export async function checkSms(l10, code) {
   const r = await fetch(`${OTP_URL}/verify-otp`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: l10, code }), signal: AbortSignal.timeout(20_000) });
   const j = await r.json().catch(() => ({}));
   return j.success ? { ok: true, middle4: j.middle4 } : { ok: false };
@@ -275,7 +288,7 @@ async function newSession(clientId, method = 'sms', remember = true) {
   return `tw_s=${tok}; Path=/; HttpOnly; Secure; SameSite=Strict${remember ? `; Max-Age=${SESSION_DAYS * 86400}` : ''}`;
 }
 
-function expiryMMYY(v) {
+export function expiryMMYY(v) {
   const s = String(v || '').trim();
   let m;
   if ((m = s.match(/^(\d{4})-(\d{2})/))) return `${m[2]}/${m[1].slice(2)}`;
@@ -288,6 +301,7 @@ export async function me(clientId) {
   if (!c) return null;
   const l = (await pool.query('select * from loans where client_id=$1 order by synced_at desc limit 1', [clientId])).rows[0];
   const n = l?.card_number || '';
+  const reserved = l ? await reservedFor(l.loan_id) : 0;
   return {
     user: {
       firstName: c.first_name || '', lastName: c.last_name || '', email: c.email || '',
@@ -303,6 +317,8 @@ export async function me(clientId) {
       holder: [c.first_name, c.last_name].filter(Boolean).join(' '),
       limit: Number(l.credit_limit ?? 0),
       available: Number(l.available_credit ?? 0),
+      reserved,
+      availableAfterReserve: Math.round((Number(l.available_credit ?? 0) - reserved) * 100) / 100,
       balance: Number(l.balance ?? 0),
       processing: Number(l.processing_amount ?? 0),
       state: l.card_state,
@@ -317,11 +333,20 @@ export async function handleApi(req, res, url, ip) {
   if (p === '/api/config') return json(res, 200, { live: apiEnabled });
   if (!apiEnabled) return json(res, 503, { error: 'api_off' });
   if (p.startsWith('/api/admin/')) return handleAdmin(req, res, url, ip);
+  if (p.startsWith('/api/pay/')) return handlePay(req, res, url, ip);
 
   try {
     // Admin en mode « voir comme le client » : aucune action ne passe, sauf quitter ce mode.
     const view = cookie(req, 'tw_v') ? await viewInfo(req) : null;
-    if (view && req.method !== 'GET' && p !== '/api/auth/logout') return json(res, 403, { error: 'read_only' });
+    if (view && req.method !== 'GET' && p !== '/api/auth/logout') {
+      // Une vraie connexion client dans ce navigateur ferme d'abord le mode « voir comme le client ».
+      if (p.startsWith('/api/auth/')) {
+        await pool.query(`delete from sessions where token_hash=$1 and method='impersonate'`, [sha(cookie(req, 'tw_v'))]);
+        audit(view.client_id, 'admin_impersonate_end', { reason: 'client_login' }, view.admin_id, ip);
+        res.setHeader('Set-Cookie', 'tw_v=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0');
+        req.headers.cookie = String(req.headers.cookie || '').replace(/(^|;\s*)tw_v=[^;]*/, '');
+      } else return json(res, 403, { error: 'read_only' });
+    }
 
     if (req.method === 'POST' && (p === '/api/auth/send' || p === '/api/twist-code/send')) {
       const body = await readBody(req);

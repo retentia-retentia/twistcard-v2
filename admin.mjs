@@ -3,6 +3,7 @@
 //         super_admin (tout, plus bloquer/débloquer, déconnecter, réinitialiser un mot de passe, gérer les admins).
 // Premier super admin : variables ADMIN_EMAIL et ADMIN_PASSWORD (créé au démarrage s'il n'existe aucun super admin).
 import { randomBytes } from 'node:crypto';
+import { newMerchantKey, notifyMerchant, reservedFor, RESERVING, cardIsActive } from './pay.mjs';
 import { pool, json, readBody, cookie, audit, limited, sha, hashPassword, checkPassword, DUMMY_HASH, syncByPhone, statusGet, me } from './api.mjs';
 
 const ADMIN_HOURS = 12;
@@ -190,7 +191,9 @@ export async function handleAdmin(req, res, url, ip) {
       (select count(distinct client_id) from audit where event like 'login%' and at > now() - interval '7 days')::int logins_7d,
       (select count(*) from audit where event='twist_code_shown' and at > now() - interval '7 days')::int codes_7d,
       (select count(*) from audit where event='password_fail' and at > now() - interval '24 hours')::int fails_24h,
-      (select count(*) from merchants where active)::int merchants`)).rows[0];
+      (select count(*) from merchants where active)::int merchants,
+      (select count(*) from pay_tx where status='pending_approval')::int tx_pending,
+      (select coalesce(sum(amount),0)::float from pay_tx where status = any('{pending_approval,approved}'))::float reserved_total`)).rows[0];
     return json(res, 200, r);
   }
 
@@ -213,30 +216,159 @@ export async function handleAdmin(req, res, url, ip) {
     const like = `%${term.replace(/[%_]/g, '')}%`;
     const digits = term.replace(/\D/g, '');
     const r = await pool.query(`
-      select c.id, c.first_name, c.last_name, c.email, c.phone_last10, c.blocked, c.last_login_at, c.created_at, c.source,
+      select c.id, c.first_name, c.last_name, c.email, c.phone_last10, c.blocked, c.last_login_at, c.created_at, c.source, c.tags,
              (c.password_hash is not null) has_password,
              l.loan_id, l.card_number, l.product_description, l.card_state, l.credit_limit, l.available_credit, l.balance, l.synced_at
       from clients c
       left join lateral (select * from loans where client_id=c.id order by synced_at desc limit 1) l on true
-      where $1 = '' or lower(coalesce(c.first_name,'') || ' ' || coalesce(c.last_name,'')) like $2 or lower(coalesce(c.email,'')) like $2
+      where ($5 = '' or $5 = any(c.tags)) and ($1 = '' or lower(coalesce(c.first_name,'') || ' ' || coalesce(c.last_name,'')) like $2 or lower(coalesce(c.email,'')) like $2
             or ($3 <> '' and (c.phone_last10 like '%' || $3 || '%' or l.loan_id like '%' || $3 || '%' or l.card_number like '%' || $3 || '%'))
+      )
       order by coalesce(c.last_login_at, c.created_at) desc
-      limit ${PAGE + 1} offset $4`, [term, like, digits, page * PAGE]);
+      limit ${PAGE + 1} offset $4`, [term, like, digits, page * PAGE, cleanStr(q.get('tag'), 40).trim().toLowerCase()]);
     return json(res, 200, { items: r.rows.slice(0, PAGE), more: r.rows.length > PAGE });
   }
 
   let m;
+
+  /* ---- clé API d'un marchand (paiement TWIST) ---- */
+  if ((m = p.match(/^\/api\/admin\/merchants\/([a-z0-9-]+)\/api-key$/)) && req.method === 'POST') {
+    if (!isSuper) return deny();
+    const body = await readBody(req);
+    const mer = (await pool.query('select id from merchants where id=$1', [m[1]])).rows[0];
+    if (!mer) return json(res, 404, { error: 'not_found' });
+    const hook = String(body.webhook_url || '').trim();
+    if (hook && !/^https:\/\/[^\s"'<>]+$/i.test(hook) && !/^http:\/\/(localhost|127\.0\.0\.1|[\w-]+\.localhost)(:\d+)?\//i.test(hook)) return json(res, 400, { error: 'webhook_url' });
+    if (body.rotate === false) {
+      await pool.query('update merchants set webhook_url=$2 where id=$1', [mer.id, hook || null]);
+      log(null, 'admin_merchant_webhook', { merchant: mer.id });
+      return json(res, 200, { ok: true });
+    }
+    const k = newMerchantKey();
+    await pool.query('update merchants set api_key_hash=$2, api_key_hint=$3, signing_secret=$4, webhook_url=$5 where id=$1', [mer.id, k.hash, k.hint, k.secret, hook || null]);
+    log(null, 'admin_merchant_key', { merchant: mer.id, hint: k.hint });
+    return json(res, 200, { api_key: k.key, signing_secret: k.secret, hint: k.hint });
+  }
+  if ((m = p.match(/^\/api\/admin\/merchants\/([a-z0-9-]+)\/api-key\/revoke$/)) && req.method === 'POST') {
+    if (!isSuper) return deny();
+    await pool.query('update merchants set api_key_hash=null, api_key_hint=null, signing_secret=null where id=$1', [m[1]]);
+    log(null, 'admin_merchant_key_revoked', { merchant: m[1] });
+    return json(res, 200, { ok: true });
+  }
+
+  /* ---- transactions marchands ---- */
+  if (req.method === 'GET' && p === '/api/admin/transactions') {
+    const st = cleanStr(q.get('status'), 30);
+    const page = Math.max(0, Number(q.get('page')) || 0);
+    const r = await pool.query(`select t.id, t.status, t.amount, t.currency, t.order_id, t.order_url, t.merchant_id, t.card_last4, t.created_at, t.authorized_at, t.decided_at, t.decline_reason,
+        t.available_at_auth, t.reserved_at_auth, mer.data->>'name' merchant_name, mer.data->>'url' merchant_url, c.id client_id, c.first_name, c.last_name
+      from pay_tx t left join merchants mer on mer.id=t.merchant_id left join clients c on c.id=t.client_id
+      where ($1 = '' and t.status not in ('created','expired')) or t.status = $1 or ($1 = 'all')
+      order by coalesce(t.authorized_at, t.created_at) desc limit ${PAGE + 1} offset $2`, [st, page * PAGE]);
+    return json(res, 200, { items: r.rows.slice(0, PAGE), more: r.rows.length > PAGE });
+  }
+  if ((m = p.match(/^\/api\/admin\/transactions\/(tx_[\w-]+)$/)) && req.method === 'GET') {
+    const t = (await pool.query('select * from pay_tx where id=$1', [m[1]])).rows[0];
+    if (!t) return json(res, 404, { error: 'not_found' });
+    const mer = (await pool.query('select id, data, api_key_hint, webhook_url from merchants where id=$1', [t.merchant_id])).rows[0];
+    const c = t.client_id ? (await pool.query('select id, first_name, last_name, email, phone_last10, blocked, ac_fields from clients where id=$1', [t.client_id])).rows[0] : null;
+    const loan = t.loan_id ? (await pool.query('select loan_id, card_number, card_state, credit_limit, available_credit, balance, synced_at from loans where loan_id=$1', [t.loan_id])).rows[0] : null;
+    const reserved = await reservedFor(t.loan_id);
+    const activity = (await pool.query(`select a.at, a.event, a.detail, a.ip, ad.email admin_email from audit a left join admins ad on ad.id=a.admin_id where a.detail->>'tx' = $1 order by a.at desc limit 50`, [t.id])).rows;
+    const decider = t.decided_by ? (await pool.query('select email from admins where id=$1', [t.decided_by])).rows[0]?.email : null;
+    return json(res, 200, { tx: { ...t, decided_by_email: decider }, merchant: mer, client: c, loan, reserved, cardActive: loan ? cardIsActive(loan.card_state, c?.ac_fields) : null, activity });
+  }
+  if ((m = p.match(/^\/api\/admin\/transactions\/(tx_[\w-]+)\/(approve|decline|settle|release)$/)) && req.method === 'POST') {
+    const body = await readBody(req);
+    const note = cleanStr(body.note, 500).trim() || null;
+    const [id, action] = [m[1], m[2]];
+    const from = { approve: ['pending_approval'], decline: ['pending_approval'], settle: ['approved'], release: ['approved'] }[action];
+    const to = { approve: 'approved', decline: 'declined', settle: 'settled', release: 'cancelled' }[action];
+    const r = await pool.query(`update pay_tx set status=$2, decided_at=case when $3 in ('approve','decline') then now() else decided_at end,
+        decided_by=case when $3 in ('approve','decline') then $4 else decided_by end, decision_note=coalesce($5, decision_note),
+        decline_reason=case when $3='decline' then 'admin' else decline_reason end, settled_at=case when $3 in ('settle','release') then now() else settled_at end
+      where id=$1 and status = any($6) returning client_id, amount, merchant_id`, [id, to, action, admin.id, note, from]);
+    if (!r.rowCount) return json(res, 409, { error: 'state' });
+    log(r.rows[0].client_id, `admin_tx_${action}`, { tx: id, amount: Number(r.rows[0].amount), merchant: r.rows[0].merchant_id, note });
+    if (action !== 'settle') notifyMerchant(id).catch(() => {});
+    return json(res, 200, { ok: true, status: to });
+  }
+
+  /* ---- fiche client : marketing ---- */
+  if ((m = p.match(/^\/api\/admin\/clients\/(\d+)\/marketing$/)) && req.method === 'POST') {
+    const id = Number(m[1]); const b = await readBody(req);
+    const tags = Array.isArray(b.tags) ? [...new Set(b.tags.map(t => cleanStr(t, 40).trim().toLowerCase()).filter(Boolean))].slice(0, 30) : null;
+    const r = await pool.query(`update clients set marketing_email=$2, marketing_sms=$3, tags=coalesce($4, tags), lang=$5 where id=$1 returning id`,
+      [id, typeof b.marketing_email === 'boolean' ? b.marketing_email : null, typeof b.marketing_sms === 'boolean' ? b.marketing_sms : null, tags, ['fr', 'en'].includes(b.lang) ? b.lang : null]);
+    if (!r.rowCount) return json(res, 404, { error: 'not_found' });
+    log(id, 'admin_marketing_update', { marketing_email: b.marketing_email, marketing_sms: b.marketing_sms, tags, lang: b.lang });
+    return json(res, 200, { ok: true });
+  }
+  if ((m = p.match(/^\/api\/admin\/clients\/(\d+)\/notes$/)) && req.method === 'POST') {
+    const id = Number(m[1]); const b = await readBody(req);
+    const text = cleanStr(b.body, 2000).trim();
+    if (!text) return json(res, 400, { error: 'empty' });
+    await pool.query('insert into client_notes (client_id, admin_id, body) values ($1,$2,$3)', [id, admin.id, text]);
+    log(id, 'admin_note');
+    return json(res, 200, { ok: true });
+  }
+  if ((m = p.match(/^\/api\/admin\/clients\/(\d+)\/ac$/)) && req.method === 'GET') {
+    const c = (await pool.query('select ac_contact_id from clients where id=$1', [Number(m[1])])).rows[0];
+    if (!c?.ac_contact_id || !acSyncConfigured()) return json(res, 200, { available: false });
+    try {
+      const cid = c.ac_contact_id;
+      const [ct, tagsR, listsR] = await Promise.all([acGet(`contacts/${cid}`), acGet(`contacts/${cid}/contactTags`), acGet(`contacts/${cid}/contactLists`)]);
+      const tagIds = (tagsR.contactTags || []).slice(0, 25).map(x => x.tag);
+      const tags = (await Promise.all(tagIds.map(t => acGet(`tags/${t}`).then(x => x.tag?.tag).catch(() => null)))).filter(Boolean);
+      const lists = await Promise.all((listsR.contactLists || []).slice(0, 15).map(async x => ({ id: x.list, status: { 1: 'abonné', 2: 'désabonné', 3: 'non confirmé', 0: 'non confirmé' }[x.status] ?? x.status, name: await acGet(`lists/${x.list}`).then(y => y.list?.name).catch(() => `Liste ${x.list}`) })));
+      const k = ct.contact || {};
+      const appHost = AC_URL.replace(/^https?:\/\/([^.]+)\..*$/, '$1');
+      return json(res, 200, { available: true, url: `https://${appHost}.activehosted.com/app/contacts/${cid}`, tags, lists,
+        lastOpen: k.last_open_date || null, lastClick: k.last_click_date || null, sent: k.sentcnt ?? null, smsConsent: k.sms_consent ?? null, created: k.cdate || null, updated: k.udate || null });
+    } catch (e) { return json(res, 200, { available: false, error: String(e.message).slice(0, 100) }); }
+  }
+  if (req.method === 'GET' && p === '/api/admin/clients/export') {
+    if (!isSuper) return deny();
+    const tag = cleanStr(q.get('tag'), 40).trim().toLowerCase();
+    const consent = q.get('consent'); // email | sms | ''
+    const r = await pool.query(`select c.first_name, c.last_name, c.email, c.phone_last10, c.lang, array_to_string(c.tags, ' ') tags, c.marketing_email, c.marketing_sms,
+        l.product_description, l.card_state, l.credit_limit, l.available_credit
+      from clients c left join lateral (select * from loans where client_id=c.id order by synced_at desc limit 1) l on true
+      where not c.blocked and ($1 = '' or $1 = any(c.tags)) and ($2 = '' or ($2 = 'email' and c.marketing_email) or ($2 = 'sms' and c.marketing_sms))
+      order by c.last_name, c.first_name`, [tag, consent === 'email' || consent === 'sms' ? consent : '']);
+    const esc = (v) => { const x = v == null ? '' : String(v); return /[",;\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; };
+    const head = ['prenom', 'nom', 'courriel', 'telephone', 'langue', 'etiquettes', 'ok_courriel', 'ok_sms', 'produit', 'etat_carte', 'limite', 'credit_disponible'];
+    const csv = [head.join(','), ...r.rows.map(x => [x.first_name, x.last_name, x.email, x.phone_last10, x.lang, x.tags, x.marketing_email, x.marketing_sms, x.product_description, x.card_state, x.credit_limit, x.available_credit].map(esc).join(','))].join('\n');
+    log(null, 'admin_clients_export', { tag, consent, rows: r.rowCount });
+    res.statusCode = 200;
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="clients-twist${tag ? '-' + tag.replace(/[^a-z0-9-]/g, '') : ''}.csv"`);
+    return res.end('﻿' + csv);
+  }
+  if (req.method === 'GET' && p === '/api/admin/tags') {
+    const r = await pool.query(`select t, count(*)::int n from clients, unnest(tags) t group by t order by n desc limit 100`);
+    return json(res, 200, { items: r.rows });
+  }
   if ((m = p.match(/^\/api\/admin\/clients\/(\d+)$/)) && req.method === 'GET') {
     const id = Number(m[1]);
     const c = (await pool.query(`select id, first_name, last_name, email, phone_last10, address_line1, address_line2, city, province, postal_code,
-      fin_user_id, blocked, created_at, updated_at, last_login_at, password_set_at, ac_contact_id, ac_fields, source, imported_at, ac_updated_at, (password_hash is not null) has_password from clients where id=$1`, [id])).rows[0];
+      fin_user_id, blocked, created_at, updated_at, last_login_at, password_set_at, ac_contact_id, ac_fields, source, imported_at, ac_updated_at, marketing_email, marketing_sms, tags, lang, (password_hash is not null) has_password from clients where id=$1`, [id])).rows[0];
     if (!c) return json(res, 404, { error: 'not_found' });
     const loans = (await pool.query('select loan_id, card_number, contract_expiration, product_code, product_description, card_state, credit_limit, balance, processing_amount, available_credit, raw, source_updated_at, synced_at from loans where client_id=$1 order by synced_at desc', [id])).rows;
     const sessions = (await pool.query(`select method, created_at, expires_at from sessions where client_id=$1 and expires_at > now() and method is distinct from 'impersonate' order by created_at desc`, [id])).rows;
     const activity = (await pool.query(`select a.at, a.event, a.detail, a.ip, ad.email admin_email from audit a left join admins ad on ad.id=a.admin_id
       where a.client_id=$1 order by a.at desc limit 200`, [id])).rows;
+    const tx = (await pool.query(`select t.id, t.status, t.amount, t.created_at, t.authorized_at, t.order_id, t.order_url, mer.data->>'name' merchant_name
+      from pay_tx t left join merchants mer on mer.id=t.merchant_id where t.client_id=$1 and t.status not in ('created') order by t.created_at desc limit 50`, [id])).rows;
+    const notes = (await pool.query('select n.id, n.body, n.at, a.email admin_email from client_notes n left join admins a on a.id=n.admin_id where n.client_id=$1 order by n.at desc limit 50', [id])).rows;
+    const reserved = await reservedFor(loans[0]?.loan_id);
+    const stats = (await pool.query(`select
+        (select count(*) from audit where client_id=$1 and event like 'login%')::int logins,
+        (select count(*) from audit where client_id=$1 and event='twist_code_shown')::int codes,
+        (select count(*) from pay_tx where client_id=$1 and status in ('approved','settled'))::int purchases,
+        (select coalesce(sum(amount),0)::float from pay_tx where client_id=$1 and status in ('approved','settled')) spent`, [id])).rows[0];
     log(id, 'admin_view_client');
-    return json(res, 200, { client: c, loans, sessions, activity });
+    return json(res, 200, { client: c, loans, sessions, activity, tx, notes, reserved, stats, cardActive: loans[0] ? cardIsActive(loans[0].card_state, c.ac_fields) : null });
   }
 
   if ((m = p.match(/^\/api\/admin\/clients\/(\d+)\/impersonate$/)) && req.method === 'POST') {
@@ -287,7 +419,7 @@ export async function handleAdmin(req, res, url, ip) {
 
   /* ---- marchands ---- */
   if (req.method === 'GET' && p === '/api/admin/merchants') {
-    const r = await pool.query('select id, data, active, sort, updated_at from merchants order by sort, id');
+    const r = await pool.query('select id, data, active, sort, updated_at, api_key_hint, webhook_url from merchants order by sort, id');
     return json(res, 200, { items: r.rows });
   }
   if (req.method === 'POST' && p === '/api/admin/merchants/import') {

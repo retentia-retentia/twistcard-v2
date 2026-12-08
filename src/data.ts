@@ -20,6 +20,8 @@ export const card = {
   advancePromo: 14.95,
   limit: 1250,
   available: 860.4,
+  reserved: 0,
+  availableAfterReserve: 860.4,
   balance: 389.6,
   processing: 0,
   demoTwistCode: '482 917',

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { AdminApp } from './admin/Admin'
+import { Checkout } from './pay/Checkout'
 import { AppProvider, useApp } from './app-state'
 import { Shell } from './components/Shell'
 import { CardPage, TwistCodePage } from './pages/Card'
@@ -32,14 +33,17 @@ function Router() {
 }
 
 const isAdminHash = () => /^#admin(\/|$)/.test(window.location.hash)
+const payId = () => window.location.hash.match(/^#payer\/(tx_[\w-]+)/)?.[1] ?? null
 
 export default function App() {
   const [admin, setAdmin] = useState(isAdminHash)
+  const [pay, setPay] = useState(payId)
   useEffect(() => {
-    const on = () => setAdmin(isAdminHash())
+    const on = () => { setAdmin(isAdminHash()); setPay(payId()) }
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
   }, [])
+  if (pay) return <Checkout id={pay} />
   if (admin) return <AdminApp />
   return <AppProvider><Router /></AppProvider>
 }
