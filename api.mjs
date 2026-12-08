@@ -75,6 +75,8 @@ async function migrateSchema() {
     alter table clients add column if not exists source text;
     alter table clients add column if not exists imported_at timestamptz;
     alter table clients add column if not exists ac_updated_at timestamptz;
+    alter table clients add column if not exists ac_fields jsonb;
+    create table if not exists kv (k text primary key, v jsonb, updated_at timestamptz not null default now());
     alter table audit add column if not exists admin_id bigint;
     alter table audit add column if not exists ip text;
     create index if not exists audit_client_idx on audit(client_id, at desc);

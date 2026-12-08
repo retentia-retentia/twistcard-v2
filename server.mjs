@@ -9,6 +9,7 @@ import { timingSafeEqual, createHash } from 'node:crypto';
 import { join, normalize, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handleApi, migrate, apiEnabled } from './api.mjs';
+import { startAcSync } from './admin.mjs';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), 'dist');
 const PORT = Number(process.env.PORT) || 3100;
@@ -101,4 +102,4 @@ createServer(async (req, res) => {
   }
 }).listen(PORT, () => console.log(`Aperçu TWIST v2 sur le port ${PORT} (API ${apiEnabled ? 'active' : 'désactivée : DATABASE_URL ou STATUS_GET_KEY manquant'})`));
 
-migrate().then(() => apiEnabled && console.log('Schéma BD à jour')).catch(e => console.error('Migration BD échouée :', e.message));
+migrate().then(() => { if (apiEnabled) { console.log('Schéma BD à jour'); startAcSync(); } }).catch(e => console.error('Migration BD échouée :', e.message));

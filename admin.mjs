@@ -37,23 +37,48 @@ function safeMerchant(d) {
 }
 
 
-/* ---------- import de clients (liste ActiveCampaign) ----------
- * Reçoit les contacts (courriel, téléphone, prénom, nom, id AC) et, pour chacun :
- *  1) trouve la fiche au status server (par téléphone, sinon par courriel) — lecture seule;
- *  2) crée ou complète le client dans la BD avec les infos AC (comme le Zap AC → SuiteDash);
- *  3) copie la carte (loan_id, exp, produit, limite, solde, statut, crédit disponible, description, User ID).
- * Une seule tâche à la fois, en arrière-plan, avec une pause entre les appels pour ménager le status server. */
-const IMPORT_PAUSE_MS = Number(process.env.IMPORT_PAUSE_MS || 700);
-let importJob = null;
+/* ---------- synchro automatique des clients ----------
+ * Toutes les AC_SYNC_MINUTES (15 par défaut) et au démarrage, le serveur lit dans ActiveCampaign (GET seulement)
+ * les contacts de la liste AC_LIST_ID (1467, « TWIST Card - Active Users ») modifiés depuis la dernière synchro.
+ * Pour chacun, comme le Zap AC → SuiteDash : il crée ou complète le compte (prénom, nom, courriel, téléphone),
+ * garde les champs TWIST d'AC (78 à 88, 72), puis copie la carte depuis le status server (lecture seule).
+ * Variables : AC_API_URL et AC_API_KEY (les mêmes que sur le status server). Rien n'est écrit dans AC ni au status server. */
+const AC_URL = String(process.env.AC_API_URL || '').replace(/\/$/, '');
+const AC_KEY = process.env.AC_API_KEY || '';
+const AC_LIST = Number(process.env.AC_LIST_ID || 1467);
+const SYNC_MIN = Math.max(5, Number(process.env.AC_SYNC_MINUTES || 15));
+const PAUSE_MS = Number(process.env.SYNC_PAUSE_MS || 500);
+// Champs AC copiés dans SuiteDash aujourd'hui (et quelques champs TWIST utiles)
+const AC_FIELDS = { 78: 'available_credit', 79: 'twistcarduser', 80: 'loan_id', 81: 'balance', 82: 'limit', 83: 'postal_code', 84: 'product', 85: 'status', 86: 'exp', 87: 'lang', 88: 'desc', 72: 'user_id' };
+export const acSyncConfigured = () => Boolean(AC_URL && AC_KEY);
+let syncJob = null;
+let lastSync = null;
 const l10 = (v) => String(v || '').replace(/\D/g, '').slice(-10);
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const torontoDay = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Toronto' }).format(d);
+function torontoMidnightIso() {
+  const day = torontoDay(new Date());
+  const off = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Toronto', timeZoneName: 'longOffset' }).formatToParts(new Date()).find(x => x.type === 'timeZoneName')?.value.replace('GMT', '') || '-05:00';
+  return `${day}T00:00:00${off}`;
+}
 
-async function importOne(c, job) {
+async function acGet(path) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const r = await fetch(`${AC_URL}/api/3/${path}`, { headers: { 'Api-Token': AC_KEY }, signal: AbortSignal.timeout(30_000) });
+    if (r.status === 429) { await sleep(2000 * (attempt + 1)); continue; }
+    if (!r.ok) throw new Error(`ActiveCampaign ${r.status}`);
+    return r.json();
+  }
+  throw new Error('ActiveCampaign 429');
+}
+async function kvGet(k) { return (await pool.query('select v from kv where k=$1', [k])).rows[0]?.v ?? null; }
+async function kvSet(k, v) { await pool.query('insert into kv (k, v, updated_at) values ($1,$2,now()) on conflict (k) do update set v=excluded.v, updated_at=now()', [k, JSON.stringify(v)]); }
+
+async function syncOne(c, acFields, job) {
   const email = String(c.email || '').trim().toLowerCase();
   let phone = l10(c.phone);
   // Le status server connaît-il ce téléphone? Sinon, on essaie le courriel.
-  let found = await statusGet(`/lookup/by-phone?phone=${phone}`).catch(() => ({ status: 0 }));
+  const found = phone.length === 10 ? await statusGet(`/lookup/by-phone?phone=${phone}`).catch(() => ({ status: 0 })) : { status: 0 };
   let items = found.status === 200 && found.body?.success ? found.body.items || [] : [];
   if (!items.length && email) {
     const byEmail = await statusGet(`/lookup/by-email?email=${encodeURIComponent(email)}`).catch(() => ({ status: 0 }));
@@ -65,47 +90,62 @@ async function importOne(c, job) {
   }
   if (phone.length !== 10) { job.skipped++; return; }
   const existed = (await pool.query('select 1 from clients where phone_last10=$1', [phone])).rowCount > 0;
-  const r = await pool.query(`
-    insert into clients (phone_last10, email, first_name, last_name, ac_contact_id, source, imported_at, ac_updated_at)
-    values ($1, nullif($2,''), nullif($3,''), nullif($4,''), $5, 'import_ac', now(), $6)
+  await pool.query(`
+    insert into clients (phone_last10, email, first_name, last_name, ac_contact_id, ac_fields, source, imported_at, ac_updated_at)
+    values ($1, nullif($2,''), nullif($3,''), nullif($4,''), $5, $6, 'sync_ac', now(), $7)
     on conflict (phone_last10) do update set
       email = coalesce(clients.email, excluded.email),
       first_name = coalesce(clients.first_name, excluded.first_name),
       last_name = coalesce(clients.last_name, excluded.last_name),
-      ac_contact_id = excluded.ac_contact_id, imported_at = now(), ac_updated_at = excluded.ac_updated_at,
-      source = coalesce(clients.source, 'import_ac'), updated_at = now()
-    returning id`,
-    [phone, email, cleanStr(c.firstName, 100).trim(), cleanStr(c.lastName, 100).trim(), c.acId ? String(c.acId) : null, c.udate ? new Date(c.udate) : null]);
+      ac_contact_id = excluded.ac_contact_id, ac_fields = excluded.ac_fields, imported_at = now(), ac_updated_at = excluded.ac_updated_at,
+      source = coalesce(clients.source, 'sync_ac'), updated_at = now()`,
+    [phone, email, cleanStr(c.firstName, 100).trim(), cleanStr(c.lastName, 100).trim(), String(c.id), acFields, c.udate ? new Date(c.udate) : null]);
   existed ? job.updated++ : job.created++;
   if (!items.length) { job.noStatus++; return; }
-  if (items.some(i => i.updatedAt && torontoDay(new Date(i.updatedAt)) === job.today)) job.statusToday++;
-  await sleep(IMPORT_PAUSE_MS);
+  await sleep(PAUSE_MS);
   const id = await syncByPhone(phone).catch(() => null);
-  if (id) job.withCard++; else job.noStatus++;
-  if (id && id !== r.rows[0].id) job.merged++;
+  id ? job.withCard++ : job.noStatus++;
 }
 
-async function runImport(job, contacts) {
-  for (const c of contacts) {
-    if (job.cancel) break;
-    try { await importOne(c, job); } catch (e) { job.errors++; job.lastError = String(e.message || e).slice(0, 200); }
-    job.done++;
-    await sleep(IMPORT_PAUSE_MS);
-  }
-  job.running = false; job.finishedAt = new Date().toISOString();
-  audit(null, 'admin_clients_import_done', { total: job.total, created: job.created, updated: job.updated, withCard: job.withCard, noStatus: job.noStatus, errors: job.errors }, job.adminId, null);
+export async function runAcSync(trigger = 'auto') {
+  if (!acSyncConfigured() || syncJob?.running) return syncJob;
+  const since = (await kvGet('ac_sync_cursor')) || torontoMidnightIso();
+  const job = syncJob = { running: true, trigger, since, total: null, done: 0, created: 0, updated: 0, withCard: 0, noStatus: 0, skipped: 0, errors: 0, startedAt: new Date().toISOString() };
+  let maxU = since;
+  try {
+    for (let offset = 0; ; offset += 100) {
+      const q = `contacts?listid=${AC_LIST}&filters[updated_after]=${encodeURIComponent(since)}&orders[udate]=ASC&limit=100&offset=${offset}`;
+      const page = await acGet(q);
+      job.total = Number(page.meta?.total ?? 0);
+      const contacts = page.contacts || [];
+      for (const c of contacts) {
+        try {
+          const fv = await acGet(`contacts/${c.id}/fieldValues`);
+          const acFields = {};
+          for (const v of fv.fieldValues || []) if (AC_FIELDS[v.field] && v.value !== '') acFields[AC_FIELDS[v.field]] = v.value;
+          await syncOne(c, acFields, job);
+        } catch (e) { job.errors++; job.lastError = String(e.message || e).slice(0, 200); }
+        if (c.udate && new Date(c.udate) > new Date(maxU)) maxU = c.udate;
+        job.done++;
+        await sleep(PAUSE_MS);
+      }
+      if (contacts.length < 100) break;
+    }
+    if (!job.errors || job.done > job.errors) await kvSet('ac_sync_cursor', maxU);
+  } catch (e) { job.errors++; job.lastError = String(e.message || e).slice(0, 200); }
+  job.running = false; job.finishedAt = new Date().toISOString(); job.cursor = maxU;
+  // Rien de nouveau : on garde le résumé de la dernière synchro utile, avec l'heure de vérification.
+  if (!job.done && !job.errors && lastSync) syncJob = { ...lastSync, checkedAt: job.finishedAt };
+  else lastSync = job;
+  if (job.done || job.errors) audit(null, 'clients_sync', { trigger, since, done: job.done, created: job.created, updated: job.updated, withCard: job.withCard, noStatus: job.noStatus, errors: job.errors });
+  return job;
 }
 
-/** CSV simple (en-têtes : email, phone, firstName/prenom, lastName/nom) ou JSON. */
-function parseContacts(body) {
-  if (Array.isArray(body.contacts)) return body.contacts;
-  if (typeof body.csv !== 'string') return [];
-  const lines = body.csv.split(/\r?\n/).filter(l => l.trim());
-  const split = (l) => l.split(/[;,\t]/).map(x => x.trim().replace(/^"|"$/g, ''));
-  const head = split(lines.shift() || '').map(h => h.toLowerCase());
-  const col = (...names) => head.findIndex(h => names.includes(h));
-  const ie = col('email', 'courriel'), ip = col('phone', 'téléphone', 'telephone', 'cellulaire'), ifn = col('firstname', 'first_name', 'prénom', 'prenom'), iln = col('lastname', 'last_name', 'nom');
-  return lines.map(l => { const v = split(l); return { email: v[ie], phone: v[ip], firstName: v[ifn], lastName: v[iln] }; });
+export function startAcSync() {
+  if (!acSyncConfigured()) { console.log('Synchro ActiveCampaign désactivée : ajouter AC_API_URL et AC_API_KEY.'); return; }
+  console.log(`Synchro ActiveCampaign : liste ${AC_LIST}, toutes les ${SYNC_MIN} min.`);
+  setTimeout(() => runAcSync('boot').catch(e => console.error('sync', e.message)), 5_000);
+  setInterval(() => runAcSync('auto').catch(e => console.error('sync', e.message)), SYNC_MIN * 60_000);
 }
 
 export async function handleAdmin(req, res, url, ip) {
@@ -145,7 +185,7 @@ export async function handleAdmin(req, res, url, ip) {
       (select count(*) from clients)::int clients,
       (select count(*) from clients where password_hash is not null)::int with_password,
       (select count(*) from clients where blocked)::int blocked,
-      (select count(*) from clients where source='import_ac')::int imported,
+      (select count(*) from clients where source in ('sync_ac','import_ac'))::int imported,
       (select count(*) from loans where card_state='active')::int active_cards,
       (select count(distinct client_id) from audit where event like 'login%' and at > now() - interval '7 days')::int logins_7d,
       (select count(*) from audit where event='twist_code_shown' and at > now() - interval '7 days')::int codes_7d,
@@ -155,24 +195,16 @@ export async function handleAdmin(req, res, url, ip) {
   }
 
 
-  /* ---- import de clients ---- */
-  if (p === '/api/admin/clients/import' && req.method === 'GET') return json(res, 200, { job: importJob });
-  if (p === '/api/admin/clients/import' && req.method === 'POST') {
-    if (!isSuper) return deny();
-    if (importJob?.running) return json(res, 409, { error: 'running', job: importJob });
-    let body; try { body = await readBody(req, 2_000_000); } catch { return json(res, 413, { error: 'too_large' }); }
-    const contacts = parseContacts(body).filter(c => c && (l10(c.phone).length === 10 || /\S+@\S+/.test(String(c.email || '')))).slice(0, 5000);
-    if (!contacts.length) return json(res, 400, { error: 'empty' });
-    importJob = { running: true, total: contacts.length, done: 0, created: 0, updated: 0, withCard: 0, noStatus: 0, statusToday: 0, merged: 0, skipped: 0, errors: 0,
-      label: cleanStr(body.label, 120), startedAt: new Date().toISOString(), today: torontoDay(new Date()), adminId: admin.id, by: admin.email };
-    log(null, 'admin_clients_import', { total: contacts.length, label: importJob.label });
-    runImport(importJob, contacts);
-    return json(res, 202, { job: importJob });
+  /* ---- synchro des clients ---- */
+  if (p === '/api/admin/sync' && req.method === 'GET') {
+    return json(res, 200, { configured: acSyncConfigured(), list: AC_LIST, everyMinutes: SYNC_MIN, job: syncJob, cursor: await kvGet('ac_sync_cursor') });
   }
-  if (p === '/api/admin/clients/import/cancel' && req.method === 'POST') {
-    if (!isSuper) return deny();
-    if (importJob?.running) importJob.cancel = true;
-    return json(res, 200, { job: importJob });
+  if (p === '/api/admin/sync' && req.method === 'POST') {
+    if (!acSyncConfigured()) return json(res, 400, { error: 'not_configured' });
+    log(null, 'admin_sync_now');
+    runAcSync('admin').catch(e => console.error('sync', e.message));
+    await sleep(300);
+    return json(res, 202, { job: syncJob });
   }
   /* ---- clients ---- */
   if (req.method === 'GET' && p === '/api/admin/clients') {
@@ -197,7 +229,7 @@ export async function handleAdmin(req, res, url, ip) {
   if ((m = p.match(/^\/api\/admin\/clients\/(\d+)$/)) && req.method === 'GET') {
     const id = Number(m[1]);
     const c = (await pool.query(`select id, first_name, last_name, email, phone_last10, address_line1, address_line2, city, province, postal_code,
-      fin_user_id, blocked, created_at, updated_at, last_login_at, password_set_at, ac_contact_id, source, imported_at, ac_updated_at, (password_hash is not null) has_password from clients where id=$1`, [id])).rows[0];
+      fin_user_id, blocked, created_at, updated_at, last_login_at, password_set_at, ac_contact_id, ac_fields, source, imported_at, ac_updated_at, (password_hash is not null) has_password from clients where id=$1`, [id])).rows[0];
     if (!c) return json(res, 404, { error: 'not_found' });
     const loans = (await pool.query('select loan_id, card_number, contract_expiration, product_code, product_description, card_state, credit_limit, balance, processing_amount, available_credit, raw, source_updated_at, synced_at from loans where client_id=$1 order by synced_at desc', [id])).rows;
     const sessions = (await pool.query(`select method, created_at, expires_at from sessions where client_id=$1 and expires_at > now() and method is distinct from 'impersonate' order by created_at desc`, [id])).rows;

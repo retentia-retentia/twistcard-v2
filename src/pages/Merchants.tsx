@@ -4,13 +4,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { useT } from '../app-state'
 import { categories, contact, merchants, takePendingMerchant, type Category, type Merchant } from '../data'
 import { Badge, Modal, PageHeader } from '../components/ui'
-import { WMark } from '../components/Logo'
 
 export function MerchantLogo({ m, className = '' }: { m: Merchant; className?: string }) {
   if (m.logo) return (
     <div className={`relative grid place-items-center rounded-2xl bg-white ring-1 ring-black/5 ${className}`}>
       <div role="img" aria-label={m.name} className="w-[78%] max-w-[300px] [&>svg]:h-auto [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: m.logo }} />
-      {m.twistShop && <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-plum-800 py-0.5 pr-2 pl-1 text-[10px] font-bold text-white"><WMark size={14} />TWIST</span>}
     </div>
   )
   if (m.logoUrl) return (
@@ -29,7 +27,7 @@ export function MerchantLogo({ m, className = '' }: { m: Merchant; className?: s
 export function Merchants() {
   const t = useT()
   const [q, setQ] = useState('')
-  const [cat, setCat] = useState<Category | 'all' | 'twist'>('all')
+  const [cat, setCat] = useState<Category | 'all'>('all')
   const [onlyPay, setOnlyPay] = useState(false)
   const [open, setOpen] = useState<Merchant | null>(null)
 
@@ -43,7 +41,7 @@ export function Merchants() {
 
   const list = useMemo(() => {
     const n = (s: string) => s.toLowerCase().normalize('NFD').replace(/\p{Diacritic}/gu, '')
-    return merchants.filter(m => (cat === 'all' || (cat === 'twist' ? !!m.twistShop : m.category === cat)) && (!onlyPay || m.payment) && (!q || n(m.name + m.domain + m.short.fr + m.short.en + m.description).includes(n(q))))
+    return merchants.filter(m => (cat === 'all' || m.category === cat) && (!onlyPay || m.payment) && (!q || n(m.name + m.domain + m.short.fr + m.short.en + m.description).includes(n(q))))
   }, [q, cat, onlyPay])
 
   const reset = () => { setQ(''); setCat('all'); setOnlyPay(false) }
@@ -66,7 +64,7 @@ export function Merchants() {
           </button>
         </div>
         <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto">
-          {[{ id: 'all' as const, fr: 'Tous', en: 'All' }, { id: 'twist' as const, fr: 'Boutiques Twist', en: 'Twist shops' }, ...categories].map(c => (
+          {[{ id: 'all' as const, fr: 'Tous', en: 'All' }, ...categories].map(c => (
             <button key={c.id} onClick={() => setCat(c.id)} aria-pressed={cat === c.id}
               className={`min-h-10 shrink-0 rounded-full px-4 text-sm font-semibold transition ${cat === c.id ? 'bg-twist-orange text-plum-950' : 'bg-white ring-1 ring-plum-900/10 hover:ring-plum-900/25 dark:bg-white/6 dark:ring-white/10'}`}>{t(c.fr, c.en)}</button>
           ))}
@@ -91,8 +89,7 @@ export function Merchants() {
               </div>
               <p className="mt-2 line-clamp-2 text-[15px] muted">{t(m.short.fr, m.short.en)}</p>
               <div className="mt-4 flex flex-wrap gap-2">
-                {m.twistShop && <Badge tone="plum">{t('Boutique Twist', 'Twist shop')}</Badge>}
-                {m.payment ? <Badge tone="green"><CreditCard size={12} />{m.twistShop ? 'Twist Pay' : t('Paiement', 'Payment')}</Badge> : <Badge tone="gray">{t('Avantages seulement', 'Perks only')}</Badge>}
+                {m.payment ? <Badge tone="green"><CreditCard size={12} />{t('Paiement', 'Payment')}</Badge> : <Badge tone="gray">{t('Avantages seulement', 'Perks only')}</Badge>}
                 {m.perks && <Badge tone="orange"><Gift size={12} />{t('Avantages', 'Perks')}</Badge>}
               </div>
             </motion.button>
@@ -106,17 +103,10 @@ export function Merchants() {
             <MerchantLogo m={open} className="h-40" />
             <div className="mt-4 flex flex-wrap gap-2">
               {open.payment ? <Badge tone="green"><CreditCard size={12} />{t('Accepte la carte TWIST', 'Accepts the TWIST card')}</Badge> : <Badge tone="gray">{t('Paiement TWIST pas encore offert', 'TWIST payment not offered yet')}</Badge>}
-              {open.twistShop && <Badge tone="plum">{t('Boutique Twist', 'Twist shop')}</Badge>}
               {open.perks && <Badge tone="orange"><Gift size={12} />{t('Avantages pour les membres', 'Member perks')}</Badge>}
             </div>
             <p className="mt-4 leading-relaxed">{open.description}</p>
-            {open.twistShop && (
-              <div className="mt-4 grid gap-1 rounded-2xl bg-plum-50 p-4 text-sm dark:bg-white/6">
-                <p className="font-semibold">{t('Boutique Twist Ecom', 'Twist Ecom shop')}{open.products ? t(` · ${open.products} produits`, ` · ${open.products} products`) : ''}</p>
-                <p className="muted">{t('Paiement Twist Pay mis en avant à la caisse, et PayPal.', 'Twist Pay featured at checkout, plus PayPal.')}</p>
-                {open.url.includes('localhost') && <p className="muted">{t('Version locale : la boutique s’ouvre si le serveur twist-commerce tourne sur cet ordi (start.bat).', 'Local version: the shop opens if the twist-commerce server is running on this computer (start.bat).')}</p>}
-              </div>
-            )}
+            {open.url.includes('localhost') && <p className="mt-4 rounded-2xl bg-plum-50 p-4 text-sm muted dark:bg-white/6">{t('Version locale : la boutique s’ouvre si le serveur twist-commerce tourne sur cet ordi (start.bat).', 'Local version: the shop opens if the twist-commerce server is running on this computer (start.bat).')}</p>}
             <a href={open.url} target="_blank" rel="noreferrer" className="btn-primary mt-6 w-full">{t('Visiter ', 'Visit ')}{open.domain}<ExternalLink size={16} /></a>
           </div>
         )}

@@ -32,8 +32,8 @@ const EVENTS: Record<string, { fr: string; tone: 'plum' | 'orange' | 'green' | '
   admin_merchant_delete: { fr: 'Marchand supprimé', tone: 'orange' },
   admin_impersonate_start: { fr: 'Vue « comme le client » ouverte', tone: 'orange' },
   admin_impersonate_end: { fr: 'Vue « comme le client » fermée', tone: 'gray' },
-  admin_clients_import: { fr: 'Import de clients lancé', tone: 'plum' },
-  admin_clients_import_done: { fr: 'Import de clients terminé', tone: 'plum' },
+  clients_sync: { fr: 'Synchro des clients', tone: 'plum' },
+  admin_sync_now: { fr: 'Synchro lancée à la main', tone: 'plum' },
   admin_merchants_import: { fr: 'Marchands importés', tone: 'plum' },
   admin_account_create: { fr: 'Compte admin créé', tone: 'plum' },
   admin_account_update: { fr: 'Compte admin modifié', tone: 'plum' },
@@ -149,7 +149,7 @@ function Dashboard() {
     api<{ items: Row[] }>('/api/admin/activity?type=client').then(r => r.ok && setRecent(r.data.items.slice(0, 12)))
   }, [])
   const tiles = s ? [
-    { label: 'Clients dans la base', value: s.clients, sub: `${s.imported} importés · ${s.with_password} avec mot de passe` },
+    { label: 'Clients dans la base', value: s.clients, sub: `${s.imported} par la synchro · ${s.with_password} avec mot de passe` },
     { label: 'Cartes actives', value: s.active_cards, sub: 'selon le fournisseur' },
     { label: 'Clients connectés (7 j)', value: s.logins_7d, sub: `${s.codes_7d} TWIST CODE affichés` },
     { label: 'Mots de passe ratés (24 h)', value: s.fails_24h, sub: `${s.blocked} accès bloqués`, warn: s.fails_24h > 10 },
@@ -208,7 +208,7 @@ function Clients({ isSuper }: { isSuper: boolean }) {
   return (
     <div>
       <Header eyebrow="Admin" title="Clients" />
-      <ImportPanel isSuper={isSuper} onDone={refresh} />
+      <SyncPanel isSuper={isSuper} onDone={refresh} />
       <div className="relative mb-4 max-w-md">
         <Search size={18} className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 muted" />
         <input className="input pl-11" placeholder="Nom, courriel, téléphone, no de prêt ou de carte" value={q} onChange={e => { setQ(e.target.value); setPage(0) }} aria-label="Rechercher un client" />
@@ -224,7 +224,7 @@ function Clients({ isSuper }: { isSuper: boolean }) {
                 <td className="px-5 py-3"><a href={`#admin/clients/${c.id}`} className="font-semibold hover:underline" onClick={e => e.stopPropagation()}>{[c.first_name, c.last_name].filter(Boolean).join(' ') || '—'}</a><p className="text-xs muted">{c.email || '—'} · {phone(c.phone_last10)}</p></td>
                 <td className="px-3 py-3"><p className="font-mono text-xs">{cardNo(c.card_number)}</p><p className="text-xs muted">{c.product_description || '—'}</p></td>
                 <td className="px-3 py-3 tabular-nums">{money(c.available_credit)} <span className="muted">/ {money(c.credit_limit)}</span></td>
-                <td className="px-3 py-3"><div className="flex flex-wrap gap-1">{c.blocked ? <Badge tone="orange">Bloqué</Badge> : <Badge tone="green">Actif</Badge>}{c.has_password ? <Badge tone="plum">Mot de passe</Badge> : <Badge tone="gray">SMS seulement</Badge>}{c.source === 'import_ac' && <Badge tone="gray">Importé</Badge>}</div></td>
+                <td className="px-3 py-3"><div className="flex flex-wrap gap-1">{c.blocked ? <Badge tone="orange">Bloqué</Badge> : <Badge tone="green">Actif</Badge>}{c.has_password ? <Badge tone="plum">Mot de passe</Badge> : <Badge tone="gray">SMS seulement</Badge>}{(c.source === 'sync_ac' || c.source === 'import_ac') && <Badge tone="gray">Synchro AC</Badge>}</div></td>
                 <td className="px-3 py-3 text-xs muted">{fmtDate(c.last_login_at)}</td>
                 <td className="px-3 py-3"><ChevronRight size={16} className="muted" /></td>
               </tr>
@@ -243,61 +243,43 @@ function Clients({ isSuper }: { isSuper: boolean }) {
 }
 
 
-type ImportJob = { running: boolean; total: number; done: number; created: number; updated: number; withCard: number; noStatus: number; statusToday: number; skipped: number; errors: number; lastError?: string; label?: string; startedAt: string; finishedAt?: string; by?: string; cancel?: boolean }
+type SyncJob = { running: boolean; trigger: string; since: string; total: number | null; done: number; created: number; updated: number; withCard: number; noStatus: number; skipped: number; errors: number; lastError?: string; startedAt: string; finishedAt?: string; checkedAt?: string }
+type SyncState = { configured: boolean; list: number; everyMinutes: number; job: SyncJob | null; cursor: string | null }
 
-function ImportPanel({ isSuper, onDone }: { isSuper: boolean; onDone: () => void }) {
-  const [job, setJob] = useState<ImportJob | null>(null)
-  const [open, setOpen] = useState(false)
-  const [msg, setMsg] = useState('')
-  const load = useCallback(async () => { const r = await api<{ job: ImportJob | null }>('/api/admin/clients/import'); if (r.ok) setJob(r.data.job) }, [])
+function SyncPanel({ isSuper, onDone }: { isSuper: boolean; onDone: () => void }) {
+  const [st, setSt] = useState<SyncState | null>(null)
+  const load = useCallback(async () => { const r = await api<SyncState>('/api/admin/sync'); if (r.ok) setSt(r.data); return r.ok ? r.data : null }, [])
   useEffect(() => { load() }, [load])
   useEffect(() => {
-    if (!job?.running) return
-    const t = setInterval(async () => { const r = await api<{ job: ImportJob | null }>('/api/admin/clients/import'); if (r.ok) { setJob(r.data.job); if (!r.data.job?.running) onDone() } }, 2000)
+    if (!st?.job?.running) return
+    const t = setInterval(async () => { const d = await load(); if (d && !d.job?.running) onDone() }, 2500)
     return () => clearInterval(t)
-  }, [job?.running, onDone])
-  const onFile = async (f: File) => {
-    setMsg('')
-    const text = await f.text()
-    let body: Record<string, unknown>
-    if (/\.json$/i.test(f.name)) {
-      try { const j = JSON.parse(text); body = { contacts: Array.isArray(j) ? j : j.contacts, label: f.name } } catch { setMsg('Fichier JSON illisible.'); return }
-    } else body = { csv: text, label: f.name }
-    const r = await api<{ job: ImportJob; error?: string }>('/api/admin/clients/import', body)
-    if (r.ok) { setJob(r.data.job); setOpen(false) }
-    else setMsg(r.status === 409 ? 'Un import est déjà en cours.' : r.status === 413 ? 'Fichier trop gros (2 Mo max).' : r.status === 403 ? 'Réservé au super admin.' : 'Aucun contact valide dans ce fichier.')
-  }
-  const pct = job ? Math.round((job.done / Math.max(1, job.total)) * 100) : 0
-  if (!isSuper && !job) return null
+  }, [st?.job?.running, load, onDone])
+  if (!st) return null
+  const j = st.job
   return (
     <section className="surface mb-4 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="h2">Importer des clients</h2>
-          <p className="text-sm muted">Crée un compte pour chaque contact (courriel, téléphone, prénom, nom) et copie sa carte depuis le status server, en lecture seule.</p>
+          <h2 className="h2">Synchro automatique</h2>
+          <p className="text-sm muted">{st.configured
+            ? `Toutes les ${st.everyMinutes} min, le serveur lit dans ActiveCampaign les contacts de la liste ${st.list} modifiés depuis la dernière synchro, puis copie leur carte depuis le status server. Lecture seule.`
+            : 'Pas encore active : ajoutez AC_API_URL et AC_API_KEY dans les variables Render du service.'}</p>
         </div>
-        {isSuper && !job?.running && <button className="btn-dark" onClick={() => setOpen(o => !o)}>Choisir un fichier</button>}
-        {isSuper && job?.running && <button className="btn-ghost" onClick={async () => { await api('/api/admin/clients/import/cancel', {}); load() }}>Arrêter</button>}
+        {isSuper && st.configured && <button className="btn-dark" disabled={!!j?.running} onClick={async () => { await api('/api/admin/sync', {}); load() }}><RefreshCw size={16} />{j?.running ? 'Synchro en cours…' : 'Synchroniser maintenant'}</button>}
       </div>
-      {open && (
-        <div className="mt-4 rounded-2xl bg-plum-900/4 p-4 text-sm dark:bg-white/5">
-          <label htmlFor="impf" className="label">Fichier JSON (fourni par Claude) ou CSV avec les colonnes email, phone, firstName, lastName</label>
-          <input id="impf" type="file" accept=".json,.csv,text/csv,application/json" className="mt-2 block" onChange={e => e.target.files?.[0] && onFile(e.target.files[0])} />
-        </div>
-      )}
-      {msg && <p role="alert" className="mt-3 text-sm font-semibold text-twist-magenta">{msg}</p>}
-      {job && (
+      {j && (
         <div className="mt-4" role="status">
-          <div className="flex justify-between text-sm"><span className="font-semibold">{job.running ? `Import en cours${job.label ? ` : ${job.label}` : ''}` : `Dernier import${job.label ? ` : ${job.label}` : ''}`}</span><span className="tabular-nums muted">{job.done} / {job.total}</span></div>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-plum-900/8 dark:bg-white/10"><div className="h-full bg-twist-orange transition-all" style={{ width: `${pct}%` }} /></div>
-          <p className="mt-2 text-sm muted">
-            {job.created} comptes créés · {job.updated} déjà présents, complétés · {job.withCard} avec carte copiée · {job.noStatus} sans fiche au status server
-            {job.statusToday ? ` · ${job.statusToday} mis à jour aujourd’hui par le serveur` : ''}{job.errors ? ` · ${job.errors} erreurs` : ''}
-            {!job.running && job.finishedAt ? ` · terminé le ${fmtDate(job.finishedAt)}` : ''}
+          {j.running && j.total != null && <div className="mb-2 h-2 overflow-hidden rounded-full bg-plum-900/8 dark:bg-white/10"><div className="h-full bg-twist-orange transition-all" style={{ width: `${Math.round((j.done / Math.max(1, j.total)) * 100)}%` }} /></div>}
+          <p className="text-sm muted">
+            <span className="font-semibold text-current">{j.running ? `En cours : ${j.done} / ${j.total ?? '…'}` : `Dernière synchro ${fmtDate(j.finishedAt)}`}</span>
+            {' · '}{j.created} comptes créés · {j.updated} mis à jour · {j.withCard} avec carte copiée · {j.noStatus} sans fiche au status server{j.errors ? ` · ${j.errors} erreurs` : ''}
           </p>
-          {job.running && <p className="mt-1 text-xs muted">Environ {Math.ceil(((job.total - job.done) * 2) / 60)} min restantes. Gardez cette page ouverte : elle empêche le serveur gratuit de s’endormir.</p>}
+          {j.checkedAt && !j.running && <p className="mt-1 text-xs muted">Vérifié le {fmtDate(j.checkedAt)} : rien de nouveau depuis.</p>}
+          {j.lastError && <p className="mt-1 text-xs text-twist-magenta">Dernière erreur : {j.lastError}</p>}
         </div>
       )}
+      {st.cursor && <p className="mt-1 text-xs muted">Prochaine synchro : contacts modifiés après le {fmtDate(st.cursor)}.</p>}
     </section>
   )
 }
@@ -326,7 +308,7 @@ function ClientDetail({ id, isSuper }: { id: string; isSuper: boolean }) {
   }
   if (!d) return <p className="muted">Chargement…</p>
   if (d.error) return <div><a href="#admin/clients" className="btn-ghost mb-4"><ArrowLeft size={16} />Clients</a><Empty>Client introuvable.</Empty></div>
-  const c = d.client; const loan = d.loans[0]
+  const c = d.client; const loan = d.loans[0]; const af: Row = c.ac_fields || {}
   const name = [c.first_name, c.last_name].filter(Boolean).join(' ') || c.email
   const actions = [
     { action: 'refresh', label: 'Rafraîchir depuis le fournisseur', icon: RefreshCw, superOnly: false, confirm: null },
@@ -369,12 +351,12 @@ function ClientDetail({ id, isSuper }: { id: string; isSuper: boolean }) {
       </div>
       <section className="surface mt-6 p-5 sm:p-6">
         <h2 className="h2">Champs de la fiche SuiteDash</h2>
-        <p className="mb-3 text-sm muted">Les mêmes champs qu’ActiveCampaign envoie aujourd’hui dans le contact SuiteDash, remplis à partir du status server.</p>
+        <p className="mb-3 text-sm muted">Les mêmes champs qu’ActiveCampaign envoie aujourd’hui dans le contact SuiteDash : la carte du status server, sinon les valeurs d’ActiveCampaign.</p>
         <Dl rows={[
-          ['desc', loan?.product_description], ['exp', loan?.contract_expiration], ['product', loan?.product_code],
-          ['limit', loan ? money(loan.credit_limit) : null], ['balance', loan ? money(loan.balance) : null], ['status', loan?.card_state ?? loan?.raw?.state],
-          ['available_credit', loan ? money(loan.available_credit) : null], ['Loan ID', loan?.loan_id], ['User ID', c.fin_user_id],
-          ['Contact ActiveCampaign', c.ac_contact_id ? `#${c.ac_contact_id}` : null], ['Importé le', c.imported_at ? fmtDate(c.imported_at) : null],
+          ['desc', loan?.product_description ?? af.desc], ['exp', loan?.contract_expiration ?? af.exp], ['product', loan?.product_code ?? af.product],
+          ['limit', loan ? money(loan.credit_limit) : af.limit], ['balance', loan ? money(loan.balance) : af.balance], ['status', loan?.card_state ?? loan?.raw?.state ?? af.status],
+          ['available_credit', loan ? money(loan.available_credit) : af.available_credit], ['Loan ID', loan?.loan_id ?? af.loan_id], ['User ID', c.fin_user_id ?? af.user_id],
+          ['Contact ActiveCampaign', c.ac_contact_id ? `#${c.ac_contact_id}` : null], ['Synchronisé le', c.imported_at ? fmtDate(c.imported_at) : null],
         ]} />
       </section>
       <section className="surface mt-6 p-5 sm:p-6">
