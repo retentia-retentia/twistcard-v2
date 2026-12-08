@@ -70,8 +70,6 @@ export function Login() {
             </label>
             {err && <p role="alert" className="text-sm font-semibold text-twist-magenta">{err}</p>}
             <button className="btn-primary mt-2 w-full" disabled={loading}>{loading ? <span className="h-5 w-5 animate-spin rounded-full border-2 border-plum-950 border-t-transparent" /> : t('Se connecter', 'Sign in')}</button>
-            <button type="button" className="btn-ghost w-full" onClick={() => { signIn(false); location.hash = 'accueil' }}>{t('Explorer la démo sans compte', 'Explore the demo without an account')}</button>
-            <p className="text-center text-xs muted">{t('Aperçu avec données de démonstration : rien n’est envoyé.', 'Preview with demo data: nothing is sent.')}</p>
           </form>
           )}
           <p className="mt-10 flex items-center justify-center gap-2 text-xs muted"><ShieldCheck size={14} />{t('Connexion chiffrée. Nous ne vous demanderons jamais votre mot de passe par téléphone.', 'Encrypted sign-in. We will never ask for your password by phone.')}</p>
@@ -91,73 +89,92 @@ export function Login() {
   )
 }
 
-/** Connexion réelle : courriel + mot de passe ; sans mot de passe, code SMS envoyé au cellulaire du dossier. */
+/** Connexion réelle : courriel + mot de passe. Mot de passe oublié ou pas encore de mot de passe : code SMS au cellulaire du dossier. */
 function PhoneLogin() {
   const t = useT()
-  const { signInReal, signIn } = useApp()
+  const { signInReal } = useApp()
   const [email, setEmail] = useState('')
   const [pw, setPw] = useState('')
   const [show, setShow] = useState(false)
-  const [step, setStep] = useState<'email' | 'password' | 'code' | 'checking'>('email')
+  const [remember, setRemember] = useState(true)
+  const [step, setStep] = useState<'login' | 'sms' | 'code' | 'checking'>('login')
+  const [reason, setReason] = useState<'forgot' | 'nopw'>('forgot')
   const [last4, setLast4] = useState<string | null>(null)
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const rate = t('Trop d’essais. Réessayez dans quelques minutes.', 'Too many attempts. Try again in a few minutes.')
+  const validEmail = /^\S+@\S+\.\S+$/.test(email)
+  const spin = <span className="h-5 w-5 animate-spin rounded-full border-2 border-plum-950 border-t-transparent" />
 
-  const start = async (e?: React.FormEvent, forceSms = false) => {
-    e?.preventDefault()
-    if (!/^\S+@\S+\.\S+$/.test(email)) return setErr(t('Entrez une adresse courriel valide.', 'Enter a valid email address.'))
-    setErr(''); setBusy(true)
-    const r = await api<{ method: 'password' | 'sms'; phoneLast4?: string | null }>('/api/auth/start', { email, forceSms })
-    setBusy(false)
-    if (r.status === 429) return setErr(rate)
-    if (!r.ok) return setErr(t('Service indisponible pour le moment. Réessayez.', 'Service unavailable right now. Try again.'))
-    if (r.data.method === 'password') return setStep('password')
-    setLast4(r.data.phoneLast4 ?? null); setStep('code')
-  }
   const login = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (!validEmail) return setErr(t('Entrez une adresse courriel valide.', 'Enter a valid email address.'))
     if (!pw) return setErr(t('Entrez votre mot de passe.', 'Enter your password.'))
     setErr(''); setBusy(true)
-    const r = await api('/api/auth/password', { email, password: pw })
+    const r = await api('/api/auth/password', { email, password: pw, remember })
     setBusy(false)
     if (r.ok) { location.hash = 'accueil'; signInReal(r.data); return }
-    setErr(r.status === 429 ? rate : t('Courriel ou mot de passe incorrect.', 'Incorrect email or password.'))
+    setErr(r.status === 429 ? rate : t('Courriel ou mot de passe incorrect. Pas encore de mot de passe? Connectez-vous par code SMS ci-dessous.', 'Incorrect email or password. No password yet? Sign in with a text code below.'))
+  }
+  const sendCode = async (e?: React.FormEvent) => {
+    e?.preventDefault()
+    if (!validEmail) return setErr(t('Entrez une adresse courriel valide.', 'Enter a valid email address.'))
+    setErr(''); setBusy(true)
+    const r = await api<{ method: string; phoneLast4?: string | null }>('/api/auth/start', { email, forceSms: true })
+    setBusy(false)
+    if (r.status === 429) return setErr(rate)
+    if (!r.ok) return setErr(t('Envoi impossible pour le moment. Réessayez.', 'Could not send right now. Try again.'))
+    setLast4(r.data.phoneLast4 ?? null); setStep('code')
   }
   const verify = async (code: string) => {
     setStep('checking'); setErr('')
     const r = await api('/api/auth/email-code', { email, code })
-    if (r.ok) { location.hash = 'accueil'; signInReal(r.data); return }
+    if (r.ok) {
+      // Après « mot de passe oublié » ou sans mot de passe : on l'amène à créer son mot de passe
+      location.hash = 'securite'; signInReal(r.data); return
+    }
     setStep('code')
     setErr(r.status === 429 ? rate : t('Code invalide. Vérifiez le SMS et réessayez.', 'Invalid code. Check the text and try again.'))
   }
-  const back = () => { setStep('email'); setErr(''); setPw('') }
+  const toSms = (why: 'forgot' | 'nopw') => { setReason(why); setErr(''); setStep('sms') }
 
-  if (step === 'email') return (
-    <form className="mt-8 grid gap-4" onSubmit={start} noValidate>
+  if (step === 'login') return (
+    <form className="mt-8 grid gap-4" onSubmit={login} noValidate>
       <div>
         <label htmlFor="email" className="label">{t('Courriel', 'Email')}</label>
         <input id="email" type="email" autoComplete="username" className="input" value={email} onChange={e => setEmail(e.target.value)} placeholder="vous@exemple.ca" />
       </div>
-      {err && <p role="alert" className="text-sm font-semibold text-twist-magenta">{err}</p>}
-      <button className="btn-primary mt-2 w-full" disabled={busy}>{busy ? <span className="h-5 w-5 animate-spin rounded-full border-2 border-plum-950 border-t-transparent" /> : t('Continuer', 'Continue')}</button>
-      <button type="button" className="btn-ghost w-full" onClick={() => { signIn(false); location.hash = 'accueil' }}>{t('Explorer la démo sans compte', 'Explore the demo without an account')}</button>
-      <p className="text-center text-xs muted">{t('Pas encore de mot de passe? Nous vous enverrons un code par SMS au cellulaire relié à votre carte.', 'No password yet? We will text a code to the mobile linked to your card.')}</p>
-    </form>
-  )
-  if (step === 'password') return (
-    <form className="mt-8 grid gap-4" onSubmit={login} noValidate>
-      <p className="text-sm"><span className="muted">{t('Connexion en tant que ', 'Signing in as ')}</span><span className="font-semibold">{email}</span> · <button type="button" className="font-semibold underline" onClick={back}>{t('changer', 'change')}</button></p>
       <div>
-        <label htmlFor="pw" className="label">{t('Mot de passe', 'Password')}</label>
+        <div className="flex items-center justify-between"><label htmlFor="pw" className="label">{t('Mot de passe', 'Password')}</label>
+          <button type="button" className="mb-1.5 text-sm font-semibold text-plum-600 dark:text-plum-200" onClick={() => toSms('forgot')}>{t('Mot de passe oublié?', 'Forgot password?')}</button></div>
         <div className="relative">
-          <input id="pw" autoFocus type={show ? 'text' : 'password'} autoComplete="current-password" className="input pr-12" value={pw} onChange={e => setPw(e.target.value)} />
+          <input id="pw" type={show ? 'text' : 'password'} autoComplete="current-password" className="input pr-12" value={pw} onChange={e => setPw(e.target.value)} />
           <button type="button" onClick={() => setShow(s => !s)} aria-label={show ? t('Masquer le mot de passe', 'Hide password') : t('Afficher le mot de passe', 'Show password')} className="absolute top-1/2 right-2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-xl muted hover:bg-plum-900/5">{show ? <EyeOff size={18} /> : <Eye size={18} />}</button>
         </div>
       </div>
+      <label className="flex items-center justify-between gap-3 rounded-2xl bg-plum-900/4 p-3 text-sm font-medium dark:bg-white/5">
+        {t('Rester connecté 30 jours', 'Stay signed in for 30 days')}<Toggle checked={remember} onChange={setRemember} label={t('Rester connecté 30 jours', 'Stay signed in for 30 days')} />
+      </label>
       {err && <p role="alert" className="text-sm font-semibold text-twist-magenta">{err}</p>}
-      <button className="btn-primary mt-2 w-full" disabled={busy}>{busy ? <span className="h-5 w-5 animate-spin rounded-full border-2 border-plum-950 border-t-transparent" /> : t('Se connecter', 'Sign in')}</button>
-      <button type="button" className="btn-ghost w-full" onClick={() => start(undefined, true)}>{t('Mot de passe oublié? Recevoir un code par SMS', 'Forgot password? Get a code by text')}</button>
+      <button className="btn-primary mt-2 w-full" disabled={busy}>{busy ? spin : t('Se connecter', 'Sign in')}</button>
+      <div className="flex items-center gap-3 text-xs muted"><span className="h-px flex-1 bg-plum-900/10 dark:bg-white/10" />{t('ou', 'or')}<span className="h-px flex-1 bg-plum-900/10 dark:bg-white/10" /></div>
+      <button type="button" className="btn-ghost w-full" onClick={() => toSms('nopw')}>{t('Se connecter par code SMS', 'Sign in with a text code')}</button>
+    </form>
+  )
+  if (step === 'sms') return (
+    <form className="mt-8 grid gap-4" onSubmit={sendCode} noValidate>
+      <div className="rounded-2xl bg-plum-50 p-4 text-sm dark:bg-white/5">
+        {reason === 'forgot'
+          ? t('Entrez votre courriel. Nous enverrons un code par SMS au cellulaire relié à votre carte. Vous pourrez ensuite choisir un nouveau mot de passe.', 'Enter your email. We will text a code to the mobile linked to your card. You can then choose a new password.')
+          : t('Entrez votre courriel. Nous enverrons un code par SMS au cellulaire relié à votre carte. Vous pourrez ensuite créer votre mot de passe.', 'Enter your email. We will text a code to the mobile linked to your card. You can then create your password.')}
+      </div>
+      <div>
+        <label htmlFor="email2" className="label">{t('Courriel', 'Email')}</label>
+        <input id="email2" type="email" autoComplete="username" className="input" value={email} onChange={e => setEmail(e.target.value)} placeholder="vous@exemple.ca" />
+      </div>
+      {err && <p role="alert" className="text-sm font-semibold text-twist-magenta">{err}</p>}
+      <button className="btn-primary mt-2 w-full" disabled={busy}>{busy ? spin : t('Recevoir un code par SMS', 'Text me a code')}</button>
+      <button type="button" className="btn-ghost w-full" onClick={() => { setStep('login'); setErr('') }}>{t('Retour à la connexion', 'Back to sign in')}</button>
     </form>
   )
   return (
@@ -169,8 +186,8 @@ function PhoneLogin() {
       <div className="mt-5 flex justify-center gap-4 text-sm font-semibold">
         {step === 'checking'
           ? <span className="inline-flex items-center gap-2"><span className="h-4 w-4 animate-spin rounded-full border-2 border-twist-orange border-t-transparent" />{t('Vérification…', 'Verifying…')}</span>
-          : <><button className="text-plum-600 dark:text-plum-200" onClick={() => start(undefined, true)}>{t('Renvoyer le code', 'Resend code')}</button>
-             <button className="muted" onClick={back}>{t('Changer de courriel', 'Change email')}</button></>}
+          : <><button className="text-plum-600 dark:text-plum-200" onClick={() => sendCode()}>{t('Renvoyer le code', 'Resend code')}</button>
+             <button className="muted" onClick={() => { setStep('login'); setErr('') }}>{t('Retour à la connexion', 'Back to sign in')}</button></>}
       </div>
       <p className="mt-6 text-xs muted">{t('Ce n’est plus votre numéro? Appelez-nous au ', 'Not your number anymore? Call us at ')}<a className="font-semibold underline" href={contact.phoneHref}>{contact.phone}</a>.</p>
     </div>

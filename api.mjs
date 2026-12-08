@@ -61,6 +61,7 @@ export async function migrate() {
       created_at  timestamptz not null default now(),
       expires_at  timestamptz not null
     );
+    alter table sessions add column if not exists method text;
     alter table clients add column if not exists password_hash text;
     alter table clients add column if not exists password_set_at timestamptz;
     create index if not exists clients_email_idx on clients(lower(email));
@@ -204,16 +205,19 @@ async function checkSms(l10, code) {
 }
 
 /* ---------- sessions ---------- */
-async function sessionClient(req) {
+async function sessionInfo(req) {
   const tok = cookie(req, 'tw_s');
   if (!tok) return null;
-  const r = await pool.query('select client_id from sessions where token_hash=$1 and expires_at > now()', [sha(tok)]);
-  return r.rows[0]?.client_id ?? null;
+  const r = await pool.query('select client_id, method, created_at from sessions where token_hash=$1 and expires_at > now()', [sha(tok)]);
+  return r.rows[0] ?? null;
 }
-async function newSession(clientId) {
+async function sessionClient(req) { return (await sessionInfo(req))?.client_id ?? null; }
+async function newSession(clientId, method = 'sms', remember = true) {
   const tok = randomBytes(32).toString('base64url');
-  await pool.query(`insert into sessions (token_hash, client_id, expires_at) values ($1,$2, now() + interval '${SESSION_DAYS} days')`, [sha(tok), clientId]);
-  return `tw_s=${tok}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_DAYS * 86400}`;
+  const days = remember ? SESSION_DAYS : 1;
+  await pool.query(`insert into sessions (token_hash, client_id, expires_at, method) values ($1,$2, now() + interval '${days} days', $3)`, [sha(tok), clientId, method]);
+  // sans « rester connecté » : cookie de session (effacé à la fermeture du navigateur)
+  return `tw_s=${tok}; Path=/; HttpOnly; Secure; SameSite=Strict${remember ? `; Max-Age=${SESSION_DAYS * 86400}` : ''}`;
 }
 
 function expiryMMYY(v) {
@@ -326,37 +330,43 @@ export async function handleApi(req, res, url, ip) {
       const body = await readBody(req);
       const email = String(body.email || '').trim().toLowerCase();
       if (limited(`pw:em:${email}`, 6, 900_000) || limited(`pw:ip:${ip}`, 30, 3600_000)) return json(res, 429, { error: 'rate' });
-      const c = (await pool.query('select id, phone_last10, password_hash from clients where lower(email)=$1 and password_hash is not null order by updated_at desc limit 1', [email])).rows[0];
+      const c = await clientByEmail(email);
       const ok = await checkPassword(String(body.password || ''), c?.password_hash || DUMMY_HASH);
       if (!c || !ok || (ALLOWED.length && !ALLOWED.includes(c.phone_last10))) { audit(c?.id ?? null, 'password_fail'); return json(res, 401, { error: 'credentials' }); }
       await syncByPhone(c.phone_last10).catch(() => {});
       audit(c.id, 'login_password');
-      return json(res, 200, await me(c.id), { 'Set-Cookie': await newSession(c.id) });
+      return json(res, 200, await me(c.id), { 'Set-Cookie': await newSession(c.id, 'password', body.remember !== false) });
     }
 
     if (req.method === 'POST' && p === '/api/auth/email-code') {
       const body = await readBody(req);
       const email = String(body.email || '').trim().toLowerCase();
       const code = String(body.code || '').replace(/\D/g, '');
-      const c = (await pool.query('select id, phone_last10 from clients where lower(email)=$1 order by updated_at desc limit 1', [email])).rows[0];
+      // Même recherche qu'à l'étape 1 : le courriel tapé peut différer du courriel du dernier envoi du fournisseur
+      const c = await clientByEmail(email);
       if (!c || code.length < 4) return json(res, 401, { error: 'code' });
       if (limited(`verify:ph:${c.phone_last10}`, 5, 600_000) || limited(`verify:ip:${ip}`, 20, 3600_000)) return json(res, 429, { error: 'rate' });
       if (!(await checkSms(c.phone_last10, code)).ok) return json(res, 401, { error: 'code' });
       await syncByPhone(c.phone_last10).catch(() => {});
       audit(c.id, 'login_sms');
-      return json(res, 200, await me(c.id), { 'Set-Cookie': await newSession(c.id) });
+      const m = await me(c.id);
+      m.user.canResetPassword = true;
+      return json(res, 200, m, { 'Set-Cookie': await newSession(c.id, 'sms') });
     }
 
     /* --- Créer ou changer son mot de passe (client connecté) --- */
     if (req.method === 'POST' && p === '/api/me/password') {
-      const cid = await sessionClient(req);
+      const si = await sessionInfo(req);
+      const cid = si?.client_id;
       if (!cid) return json(res, 401, { error: 'auth' });
       const body = await readBody(req);
       const pw = String(body.password || '');
+      // Mot de passe oublié : juste après une connexion par code SMS (15 min), pas besoin de l'ancien mot de passe
+      const recentSms = si.method === 'sms' && Date.now() - new Date(si.created_at).getTime() < 15 * 60_000;
       if (pw.length < 10 || pw.length > 200) return json(res, 400, { error: 'weak' });
       if (limited(`pwset:${cid}`, 5, 900_000)) return json(res, 429, { error: 'rate' });
       const cur = (await pool.query('select password_hash from clients where id=$1', [cid])).rows[0]?.password_hash;
-      if (cur && !(await checkPassword(String(body.current || ''), cur))) return json(res, 401, { error: 'current' });
+      if (cur && !recentSms && !(await checkPassword(String(body.current || ''), cur))) return json(res, 401, { error: 'current' });
       await pool.query('update clients set password_hash=$1, password_set_at=now() where id=$2', [await hashPassword(pw), cid]);
       audit(cid, 'password_set');
       return json(res, 200, { ok: true });
@@ -370,7 +380,10 @@ export async function handleApi(req, res, url, ip) {
         const ph = (await pool.query('select phone_last10 from clients where id=$1', [cid])).rows[0]?.phone_last10;
         if (ph) await syncByPhone(ph).catch(e => console.error('resync', e.message));
       }
-      return json(res, 200, await me(cid));
+      const m = await me(cid);
+      const si = await sessionInfo(req);
+      if (m) m.user.canResetPassword = si?.method === 'sms' && Date.now() - new Date(si.created_at).getTime() < 15 * 60_000;
+      return json(res, 200, m);
     }
 
     if (req.method === 'POST' && p === '/api/auth/logout') {

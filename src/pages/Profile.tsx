@@ -85,14 +85,16 @@ function SecurityTab() {
   const labels = [t('Très faible', 'Very weak'), t('Faible', 'Weak'), t('Moyen', 'Fair'), t('Bon', 'Good'), t('Excellent', 'Strong')]
   const real = session.real
   const hasPw = !real || Boolean((user as { hasPassword?: boolean }).hasPassword)
+  const reset = real && Boolean((user as { canResetPassword?: boolean }).canResetPassword)
+  const needCurrent = hasPw && !reset
   const min = real ? 10 : 8
-  const canSave = (hasPw ? cur : true) && nw.length >= min && nw === cf
+  const canSave = (needCurrent ? cur : true) && nw.length >= min && nw === cf
   const save = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!canSave) return
     if (!real) { showToast(t('Mot de passe mis à jour (démo)', 'Password updated (demo)')); setCur(''); setNw(''); setCf(''); return }
     const r = await api('/api/me/password', { password: nw, current: cur })
-    if (r.ok) { (user as { hasPassword?: boolean }).hasPassword = true; showToast(t('Mot de passe enregistré', 'Password saved')); setCur(''); setNw(''); setCf(''); return }
+    if (r.ok) { Object.assign(user, { hasPassword: true, canResetPassword: false }); showToast(t('Mot de passe enregistré', 'Password saved')); setCur(''); setNw(''); setCf(''); return }
     showToast(r.status === 401 ? t('Mot de passe actuel incorrect', 'Current password is incorrect') : r.status === 429 ? t('Trop d’essais, réessayez plus tard', 'Too many attempts, try later') : t('Enregistrement impossible', 'Could not save'))
   }
   const secret = 'TWST 7Q2K M4XP R8NB'
@@ -100,9 +102,10 @@ function SecurityTab() {
     <div className="grid gap-6 lg:grid-cols-2">
       <section className="surface p-6 sm:p-8">
         <h2 className="h2">{hasPw ? t('Changer le mot de passe', 'Change password') : t('Créer mon mot de passe', 'Create my password')}</h2>
+        {hasPw && reset && <p className="mt-1 text-sm muted">{t('Vous êtes connecté par code SMS : choisissez un nouveau mot de passe, sans l’ancien.', 'You signed in with a text code: choose a new password, no old one needed.')}</p>}
         {!hasPw && <p className="mt-1 text-sm muted">{t('Vous vous connectez aujourd’hui par code SMS. Créez un mot de passe pour vous connecter avec votre courriel.', 'You currently sign in with a text code. Create a password to sign in with your email.')}</p>}
         <form className="mt-6 grid gap-4" onSubmit={save}>
-          {hasPw && <div><label htmlFor="cur" className="label">{t('Mot de passe actuel', 'Current password')}</label><input id="cur" type="password" autoComplete="current-password" className="input" value={cur} onChange={e => setCur(e.target.value)} /></div>}
+          {needCurrent && <div><label htmlFor="cur" className="label">{t('Mot de passe actuel', 'Current password')}</label><input id="cur" type="password" autoComplete="current-password" className="input" value={cur} onChange={e => setCur(e.target.value)} /></div>}
           <div>
             <label htmlFor="nw" className="label">{t('Nouveau mot de passe', 'New password')}</label>
             <div className="relative"><input id="nw" type={show ? 'text' : 'password'} autoComplete="new-password" className="input pr-12" value={nw} onChange={e => setNw(e.target.value)} />
