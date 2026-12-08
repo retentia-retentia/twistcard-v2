@@ -26,9 +26,10 @@ export const card = {
 }
 
 /** Mode réel : vrai quand l'aperçu est branché sur l'API (BD + status server). */
-export const session = { live: false, real: false, twistCode: '' }
+export type Impersonation = { admin: string; until: string; clientId: string }
+export const session: { live: boolean; real: boolean; twistCode: string; impersonation: Impersonation | null } = { live: false, real: false, twistCode: '', impersonation: null }
 
-type Me = { user: Partial<typeof user>; card: Partial<typeof card> | null }
+type Me = { user: Partial<typeof user>; card: Partial<typeof card> | null; impersonation?: Impersonation }
 /** Remplace les données de démo par celles du client connecté. */
 /** Code affiché sur la carte et dans le parcours TWIST CODE. */
 export const currentTwistCode = () => (session.real ? session.twistCode : card.demoTwistCode.replace(' ', ''))
@@ -37,6 +38,7 @@ export function hydrate(me: Me) {
   Object.assign(user, me.user)
   if (me.card) Object.assign(card, me.card)
   session.real = true
+  session.impersonation = me.impersonation ?? null
   card.demoTwistCode = ''
 }
 
@@ -83,12 +85,10 @@ export const categories: { id: Category; fr: string; en: string }[] = [
 export type Merchant = {
   id: string; name: string; domain: string; url: string; category: Category
   payment: boolean; perks: boolean; color: string; ink: string; short: { fr: string; en: string }; description: string
-  /** Logo SVG de la boutique (texte SVG, boutiques Twist Ecom) */
+  /** Logo SVG de la boutique (texte SVG) */
   logo?: string
   /** Logo en image (https), géré dans l'admin */
   logoUrl?: string
-  /** Boutique Twist Ecom (Shop Hub Group), payable avec Twist Pay */
-  twistShop?: boolean
   /** Nombre de produits au catalogue */
   products?: number
 }
@@ -99,22 +99,22 @@ const shopUrl = (slug: string) => `http://${slug}.${SHOPS_HOST}`
 
 /** Les 6 boutiques Twist Ecom (projet twist-commerce / Shop Hub Group). */
 export const twistShops: Merchant[] = [
-  { id: 'taigagym', name: 'Taiga Gym', domain: `taigagym.${SHOPS_HOST}`, url: shopUrl('taigagym'), category: 'sport', payment: true, perks: false, twistShop: true, logo: taigaLogo, products: 77, color: '#ffffff', ink: '#17191C',
+  { id: 'taigagym', name: 'Taiga Gym', domain: `taigagym.${SHOPS_HOST}`, url: shopUrl('taigagym'), category: 'sport', payment: true, perks: false, logo: taigaLogo, products: 77, color: '#ffffff', ink: '#17191C',
     short: { fr: 'Plus fort que l’hiver. Équipement de gym pour la maison.', en: 'Stronger than winter. Home gym equipment.' },
     description: "Racks, bancs, poids et cardio pour ton garage ou ton sous-sol. Guide d'équipement (espace + objectif + budget) qui compose un ensemble prêt à ajouter au panier, et rabais par palier : −5 % dès 400 $, −10 % dès 800 $. Livraison gratuite partout au Canada." },
-  { id: 'minoumaison', name: 'Minou Maison', domain: `minoumaison.${SHOPS_HOST}`, url: shopUrl('minoumaison'), category: 'animaux', payment: true, perks: false, twistShop: true, logo: minouLogo, products: 86, color: '#ffffff', ink: '#4A3228',
+  { id: 'minoumaison', name: 'Minou Maison', domain: `minoumaison.${SHOPS_HOST}`, url: shopUrl('minoumaison'), category: 'animaux', payment: true, perks: false, logo: minouLogo, products: 86, color: '#ffffff', ink: '#4A3228',
     short: { fr: 'Ici, le chat est chez lui. Meubles pour chats.', en: 'Where the cat is home. Cat furniture.' },
     description: 'Des meubles pour chats aussi beaux que votre salon : arbres à chat, catios, meubles à litière. Livraison récurrente à −10 % et 2 griffoirs à −15 %. Livraison gratuite au Canada.' },
-  { id: 'bureaubrio', name: 'Bureau Brio', domain: `bureaubrio.${SHOPS_HOST}`, url: shopUrl('bureaubrio'), category: 'maison', payment: true, perks: false, twistShop: true, logo: brioLogo, products: 68, color: '#ffffff', ink: '#1C1C1C',
+  { id: 'bureaubrio', name: 'Bureau Brio', domain: `bureaubrio.${SHOPS_HOST}`, url: shopUrl('bureaubrio'), category: 'maison', payment: true, perks: false, logo: brioLogo, products: 68, color: '#ffffff', ink: '#1C1C1C',
     short: { fr: 'Travailler avec brio. Bureaux et chaises ergonomiques.', en: 'Work with brio. Desks and ergonomic chairs.' },
     description: "Bureaux assis-debout, chaises ergonomiques et rangements pensés pour les petits espaces. « Composer mon poste » : bureau + chaise + rangement = −10 %. Livraison gratuite au Canada." },
-  { id: 'gramme', name: 'Gramme', domain: `gramme.${SHOPS_HOST}`, url: shopUrl('gramme'), category: 'sante', payment: true, perks: false, twistShop: true, logo: grammeLogo, color: '#ffffff', ink: '#111111',
+  { id: 'gramme', name: 'Gramme', domain: `gramme.${SHOPS_HOST}`, url: shopUrl('gramme'), category: 'sante', payment: true, perks: false, logo: grammeLogo, color: '#ffffff', ink: '#111111',
     short: { fr: 'La nutrition sportive, au gramme près.', en: 'Sports nutrition, down to the gram.' },
     description: 'Protéines, créatine, hydratation et vitamines, avec l’étiquette complète sur chaque fiche, un quiz « Trouve ton supplément », des stacks à −10 % et le réachat programmé à −15 %. Catalogue de démonstration en attendant les produits des marques.' },
-  { id: 'cabriole', name: 'Cabriole', domain: `cabriole.${SHOPS_HOST}`, url: shopUrl('cabriole'), category: 'enfants', payment: true, perks: false, twistShop: true, logo: cabrioleLogo, products: 98, color: '#ffffff', ink: '#24263A',
+  { id: 'cabriole', name: 'Cabriole', domain: `cabriole.${SHOPS_HOST}`, url: shopUrl('cabriole'), category: 'enfants', payment: true, perks: false, logo: cabrioleLogo, products: 98, color: '#ffffff', ink: '#24263A',
     short: { fr: 'Ça roule, ça grimpe, ça grandit. Jeux et chambre d’enfant.', en: 'Ride it, climb it, grow with it. Kids’ play and bedroom.' },
     description: "Véhicules électriques, porteurs, balançoires et mobilier d'enfant, à magasiner par âge, avec un guide cadeaux. Livraison au Canada." },
-  { id: 'galerieetjardin', name: 'Galerie & Jardin', domain: `galerieetjardin.${SHOPS_HOST}`, url: shopUrl('galerieetjardin'), category: 'maison', payment: true, perks: false, twistShop: true, logo: galerieLogo, products: 92, color: '#ffffff', ink: '#1F2A22',
+  { id: 'galerieetjardin', name: 'Galerie & Jardin', domain: `galerieetjardin.${SHOPS_HOST}`, url: shopUrl('galerieetjardin'), category: 'maison', payment: true, perks: false, logo: galerieLogo, products: 92, color: '#ffffff', ink: '#1F2A22',
     short: { fr: 'Vivre dehors, quatre saisons. Galerie, parasols, serres.', en: 'Outdoor living, four seasons. Porch, umbrellas, greenhouses.' },
     description: 'Salons de galerie, parasols, serres et accessoires de jardin pour vivre dehors au Québec, quatre saisons, avec des calculateurs de taille de parasol et de serre.' },
 ]

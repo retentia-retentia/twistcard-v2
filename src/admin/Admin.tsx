@@ -1,5 +1,5 @@
 // Espace admin TWIST : #admin, #admin/clients, #admin/clients/<id>, #admin/journal, #admin/marchands, #admin/admins
-import { Activity, ArrowLeft, Ban, CheckCircle2, ChevronRight, CreditCard, KeyRound, LayoutDashboard, LogOut, Pencil, Plus, RefreshCw, Search, ShieldCheck, Store, Trash2, UserCog, Users } from 'lucide-react'
+import { Activity, ArrowLeft, Eye, Ban, CheckCircle2, ChevronRight, CreditCard, KeyRound, LayoutDashboard, LogOut, Pencil, Plus, RefreshCw, Search, ShieldCheck, Store, Trash2, UserCog, Users } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api, categories, merchants as codeMerchants, type Merchant } from '../data'
 import { Logo } from '../components/Logo'
@@ -30,6 +30,10 @@ const EVENTS: Record<string, { fr: string; tone: 'plum' | 'orange' | 'green' | '
   admin_reset_password: { fr: 'Mot de passe réinitialisé par un admin', tone: 'orange' },
   admin_merchant_save: { fr: 'Marchand enregistré', tone: 'plum' },
   admin_merchant_delete: { fr: 'Marchand supprimé', tone: 'orange' },
+  admin_impersonate_start: { fr: 'Vue « comme le client » ouverte', tone: 'orange' },
+  admin_impersonate_end: { fr: 'Vue « comme le client » fermée', tone: 'gray' },
+  admin_clients_import: { fr: 'Import de clients lancé', tone: 'plum' },
+  admin_clients_import_done: { fr: 'Import de clients terminé', tone: 'plum' },
   admin_merchants_import: { fr: 'Marchands importés', tone: 'plum' },
   admin_account_create: { fr: 'Compte admin créé', tone: 'plum' },
   admin_account_update: { fr: 'Compte admin modifié', tone: 'plum' },
@@ -95,7 +99,7 @@ function AdminShell({ admin, onLogout }: { admin: Admin; onLogout: () => void })
   ]
   const page = (() => {
     if (section === 'clients' && parts[2]) return <ClientDetail id={parts[2]} isSuper={isSuper} />
-    if (section === 'clients') return <Clients />
+    if (section === 'clients') return <Clients isSuper={isSuper} />
     if (section === 'journal') return <Journal />
     if (section === 'marchands') return <Merchants isSuper={isSuper} />
     if (section === 'admins' && isSuper) return <Admins me={admin} />
@@ -145,7 +149,7 @@ function Dashboard() {
     api<{ items: Row[] }>('/api/admin/activity?type=client').then(r => r.ok && setRecent(r.data.items.slice(0, 12)))
   }, [])
   const tiles = s ? [
-    { label: 'Clients dans la base', value: s.clients, sub: `${s.with_password} avec mot de passe` },
+    { label: 'Clients dans la base', value: s.clients, sub: `${s.imported} importés · ${s.with_password} avec mot de passe` },
     { label: 'Cartes actives', value: s.active_cards, sub: 'selon le fournisseur' },
     { label: 'Clients connectés (7 j)', value: s.logins_7d, sub: `${s.codes_7d} TWIST CODE affichés` },
     { label: 'Mots de passe ratés (24 h)', value: s.fails_24h, sub: `${s.blocked} accès bloqués`, warn: s.fails_24h > 10 },
@@ -168,7 +172,6 @@ function Dashboard() {
         <div className="mb-3 flex items-center justify-between"><h2 className="h2">Dernières actions des clients</h2><a href="#admin/journal" className="text-sm font-semibold underline">Tout le journal</a></div>
         {recent.length ? <ActivityList items={recent} showClient /> : <Empty>Aucune action pour l’instant.</Empty>}
       </section>
-      <p className="mt-6 text-xs muted">La base contient les clients qui se sont connectés à la v2. L’import de tous les clients (liste ActiveCampaign ou export SuiteDash) est la prochaine étape.</p>
     </div>
   )
 }
@@ -191,19 +194,21 @@ function ActivityList({ items, showClient = false }: { items: Row[]; showClient?
 }
 
 /* ---------------- Clients ---------------- */
-function Clients() {
+function Clients({ isSuper }: { isSuper: boolean }) {
   const [q, setQ] = useState(''); const [items, setItems] = useState<Row[] | null>(null)
   const [page, setPage] = useState(0); const [more, setMore] = useState(false)
+  const [tick, setTick] = useState(0); const refresh = useCallback(() => setTick(t => t + 1), [])
   useEffect(() => {
     const id = setTimeout(async () => {
       const r = await api<{ items: Row[]; more: boolean }>(`/api/admin/clients?q=${encodeURIComponent(q)}&page=${page}`)
       if (r.ok) { setItems(r.data.items); setMore(r.data.more) }
     }, 250)
     return () => clearTimeout(id)
-  }, [q, page])
+  }, [q, page, tick])
   return (
     <div>
       <Header eyebrow="Admin" title="Clients" />
+      <ImportPanel isSuper={isSuper} onDone={refresh} />
       <div className="relative mb-4 max-w-md">
         <Search size={18} className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 muted" />
         <input className="input pl-11" placeholder="Nom, courriel, téléphone, no de prêt ou de carte" value={q} onChange={e => { setQ(e.target.value); setPage(0) }} aria-label="Rechercher un client" />
@@ -219,7 +224,7 @@ function Clients() {
                 <td className="px-5 py-3"><a href={`#admin/clients/${c.id}`} className="font-semibold hover:underline" onClick={e => e.stopPropagation()}>{[c.first_name, c.last_name].filter(Boolean).join(' ') || '—'}</a><p className="text-xs muted">{c.email || '—'} · {phone(c.phone_last10)}</p></td>
                 <td className="px-3 py-3"><p className="font-mono text-xs">{cardNo(c.card_number)}</p><p className="text-xs muted">{c.product_description || '—'}</p></td>
                 <td className="px-3 py-3 tabular-nums">{money(c.available_credit)} <span className="muted">/ {money(c.credit_limit)}</span></td>
-                <td className="px-3 py-3"><div className="flex flex-wrap gap-1">{c.blocked ? <Badge tone="orange">Bloqué</Badge> : <Badge tone="green">Actif</Badge>}{c.has_password ? <Badge tone="plum">Mot de passe</Badge> : <Badge tone="gray">SMS seulement</Badge>}</div></td>
+                <td className="px-3 py-3"><div className="flex flex-wrap gap-1">{c.blocked ? <Badge tone="orange">Bloqué</Badge> : <Badge tone="green">Actif</Badge>}{c.has_password ? <Badge tone="plum">Mot de passe</Badge> : <Badge tone="gray">SMS seulement</Badge>}{c.source === 'import_ac' && <Badge tone="gray">Importé</Badge>}</div></td>
                 <td className="px-3 py-3 text-xs muted">{fmtDate(c.last_login_at)}</td>
                 <td className="px-3 py-3"><ChevronRight size={16} className="muted" /></td>
               </tr>
@@ -237,6 +242,66 @@ function Clients() {
   )
 }
 
+
+type ImportJob = { running: boolean; total: number; done: number; created: number; updated: number; withCard: number; noStatus: number; statusToday: number; skipped: number; errors: number; lastError?: string; label?: string; startedAt: string; finishedAt?: string; by?: string; cancel?: boolean }
+
+function ImportPanel({ isSuper, onDone }: { isSuper: boolean; onDone: () => void }) {
+  const [job, setJob] = useState<ImportJob | null>(null)
+  const [open, setOpen] = useState(false)
+  const [msg, setMsg] = useState('')
+  const load = useCallback(async () => { const r = await api<{ job: ImportJob | null }>('/api/admin/clients/import'); if (r.ok) setJob(r.data.job) }, [])
+  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    if (!job?.running) return
+    const t = setInterval(async () => { const r = await api<{ job: ImportJob | null }>('/api/admin/clients/import'); if (r.ok) { setJob(r.data.job); if (!r.data.job?.running) onDone() } }, 2000)
+    return () => clearInterval(t)
+  }, [job?.running, onDone])
+  const onFile = async (f: File) => {
+    setMsg('')
+    const text = await f.text()
+    let body: Record<string, unknown>
+    if (/\.json$/i.test(f.name)) {
+      try { const j = JSON.parse(text); body = { contacts: Array.isArray(j) ? j : j.contacts, label: f.name } } catch { setMsg('Fichier JSON illisible.'); return }
+    } else body = { csv: text, label: f.name }
+    const r = await api<{ job: ImportJob; error?: string }>('/api/admin/clients/import', body)
+    if (r.ok) { setJob(r.data.job); setOpen(false) }
+    else setMsg(r.status === 409 ? 'Un import est déjà en cours.' : r.status === 413 ? 'Fichier trop gros (2 Mo max).' : r.status === 403 ? 'Réservé au super admin.' : 'Aucun contact valide dans ce fichier.')
+  }
+  const pct = job ? Math.round((job.done / Math.max(1, job.total)) * 100) : 0
+  if (!isSuper && !job) return null
+  return (
+    <section className="surface mb-4 p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="h2">Importer des clients</h2>
+          <p className="text-sm muted">Crée un compte pour chaque contact (courriel, téléphone, prénom, nom) et copie sa carte depuis le status server, en lecture seule.</p>
+        </div>
+        {isSuper && !job?.running && <button className="btn-dark" onClick={() => setOpen(o => !o)}>Choisir un fichier</button>}
+        {isSuper && job?.running && <button className="btn-ghost" onClick={async () => { await api('/api/admin/clients/import/cancel', {}); load() }}>Arrêter</button>}
+      </div>
+      {open && (
+        <div className="mt-4 rounded-2xl bg-plum-900/4 p-4 text-sm dark:bg-white/5">
+          <label htmlFor="impf" className="label">Fichier JSON (fourni par Claude) ou CSV avec les colonnes email, phone, firstName, lastName</label>
+          <input id="impf" type="file" accept=".json,.csv,text/csv,application/json" className="mt-2 block" onChange={e => e.target.files?.[0] && onFile(e.target.files[0])} />
+        </div>
+      )}
+      {msg && <p role="alert" className="mt-3 text-sm font-semibold text-twist-magenta">{msg}</p>}
+      {job && (
+        <div className="mt-4" role="status">
+          <div className="flex justify-between text-sm"><span className="font-semibold">{job.running ? `Import en cours${job.label ? ` : ${job.label}` : ''}` : `Dernier import${job.label ? ` : ${job.label}` : ''}`}</span><span className="tabular-nums muted">{job.done} / {job.total}</span></div>
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-plum-900/8 dark:bg-white/10"><div className="h-full bg-twist-orange transition-all" style={{ width: `${pct}%` }} /></div>
+          <p className="mt-2 text-sm muted">
+            {job.created} comptes créés · {job.updated} déjà présents, complétés · {job.withCard} avec carte copiée · {job.noStatus} sans fiche au status server
+            {job.statusToday ? ` · ${job.statusToday} mis à jour aujourd’hui par le serveur` : ''}{job.errors ? ` · ${job.errors} erreurs` : ''}
+            {!job.running && job.finishedAt ? ` · terminé le ${fmtDate(job.finishedAt)}` : ''}
+          </p>
+          {job.running && <p className="mt-1 text-xs muted">Environ {Math.ceil(((job.total - job.done) * 2) / 60)} min restantes. Gardez cette page ouverte : elle empêche le serveur gratuit de s’endormir.</p>}
+        </div>
+      )}
+    </section>
+  )
+}
+
 function ClientDetail({ id, isSuper }: { id: string; isSuper: boolean }) {
   const [d, setD] = useState<Row | null>(null)
   const [busy, setBusy] = useState('')
@@ -245,6 +310,13 @@ function ClientDetail({ id, isSuper }: { id: string; isSuper: boolean }) {
   const [raw, setRaw] = useState(false)
   const load = useCallback(async () => { const r = await api(`/api/admin/clients/${id}`); setD(r.ok ? r.data : { error: true }) }, [id])
   useEffect(() => { load() }, [load])
+  const impersonate = async () => {
+    const w = window.open('about:blank', '_blank')
+    const r = await api(`/api/admin/clients/${id}/impersonate`, {})
+    if (!r.ok) { w?.close(); setMsg('Impossible d’ouvrir la vue client.'); return }
+    if (w) w.location.href = '/#accueil'; else location.href = '/#accueil'
+    load()
+  }
   const run = async (action: string) => {
     setBusy(action); setConfirm(null)
     const r = await api(`/api/admin/clients/${id}/${action}`, {})
@@ -268,7 +340,8 @@ function ClientDetail({ id, isSuper }: { id: string; isSuper: boolean }) {
     <div>
       <a href="#admin/clients" className="mb-4 inline-flex items-center gap-2 text-sm font-semibold muted hover:underline"><ArrowLeft size={16} />Clients</a>
       <Header eyebrow={`Client #${c.id}`} title={name}>
-        <div className="flex flex-wrap gap-2">{c.blocked ? <Badge tone="orange">Accès bloqué</Badge> : <Badge tone="green">Accès actif</Badge>}{c.has_password ? <Badge tone="plum">Mot de passe créé</Badge> : <Badge tone="gray">Connexion SMS seulement</Badge>}</div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button className="btn-primary !min-h-10" onClick={impersonate}><Eye size={16} />Voir comme le client</button>{c.blocked ? <Badge tone="orange">Accès bloqué</Badge> : <Badge tone="green">Accès actif</Badge>}{c.has_password ? <Badge tone="plum">Mot de passe créé</Badge> : <Badge tone="gray">Connexion SMS seulement</Badge>}</div>
       </Header>
       {msg && <p className="mb-4 rounded-2xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300" role="status">{msg}</p>}
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
@@ -294,6 +367,16 @@ function ClientDetail({ id, isSuper }: { id: string; isSuper: boolean }) {
           {raw && <pre className="mt-3 max-h-80 overflow-auto rounded-2xl bg-plum-950 p-4 text-xs text-plum-50">{JSON.stringify(loan.raw, null, 2)}</pre>}
         </section>
       </div>
+      <section className="surface mt-6 p-5 sm:p-6">
+        <h2 className="h2">Champs de la fiche SuiteDash</h2>
+        <p className="mb-3 text-sm muted">Les mêmes champs qu’ActiveCampaign envoie aujourd’hui dans le contact SuiteDash, remplis à partir du status server.</p>
+        <Dl rows={[
+          ['desc', loan?.product_description], ['exp', loan?.contract_expiration], ['product', loan?.product_code],
+          ['limit', loan ? money(loan.credit_limit) : null], ['balance', loan ? money(loan.balance) : null], ['status', loan?.card_state ?? loan?.raw?.state],
+          ['available_credit', loan ? money(loan.available_credit) : null], ['Loan ID', loan?.loan_id], ['User ID', c.fin_user_id],
+          ['Contact ActiveCampaign', c.ac_contact_id ? `#${c.ac_contact_id}` : null], ['Importé le', c.imported_at ? fmtDate(c.imported_at) : null],
+        ]} />
+      </section>
       <section className="surface mt-6 p-5 sm:p-6">
         <h2 className="h2 mb-3">Actions</h2>
         <div className="flex flex-wrap gap-2">
@@ -389,7 +472,7 @@ function Merchants({ isSuper }: { isSuper: boolean }) {
                 <tr key={m.id} className="border-b border-plum-900/6 last:border-0 dark:border-white/6">
                   <td className="px-5 py-3"><p className="font-semibold">{m.data.name}</p><a className="text-xs underline muted" href={m.data.url} target="_blank" rel="noreferrer">{m.data.domain || m.data.url}</a></td>
                   <td className="px-3 py-3">{cat(m.data.category)}</td>
-                  <td className="px-3 py-3"><div className="flex flex-wrap gap-1">{m.data.twistShop && <Badge tone="plum">Boutique Twist</Badge>}{m.data.payment && <Badge tone="green">Paiement</Badge>}{m.data.perks && <Badge tone="orange">Avantages</Badge>}</div></td>
+                  <td className="px-3 py-3"><div className="flex flex-wrap gap-1">{m.data.payment && <Badge tone="green">Paiement</Badge>}{m.data.perks && <Badge tone="orange">Avantages</Badge>}</div></td>
                   <td className="px-3 py-3 tabular-nums">{m.sort}</td>
                   <td className="px-3 py-3"><Toggle checked={m.active} onChange={() => toggle(m)} label={`${m.data.name} en ligne`} /></td>
                   <td className="px-3 py-3"><div className="flex justify-end gap-1">
@@ -428,7 +511,6 @@ function MerchantForm({ init, onClose, onSave }: { init: { row: Partial<MRow>; d
         {field('ci', 'Couleur du texte', <input id="ci" type="color" className="input h-12 p-1" value={d.ink} onChange={e => set('ink', e.target.value)} />)}
         <label className="flex items-center justify-between gap-3 rounded-2xl bg-plum-900/4 p-3 text-sm font-medium dark:bg-white/5">Accepte le paiement TWIST<Toggle checked={d.payment} onChange={v => set('payment', v)} label="Paiement" /></label>
         <label className="flex items-center justify-between gap-3 rounded-2xl bg-plum-900/4 p-3 text-sm font-medium dark:bg-white/5">Offre des avantages<Toggle checked={d.perks} onChange={v => set('perks', v)} label="Avantages" /></label>
-        <label className="flex items-center justify-between gap-3 rounded-2xl bg-plum-900/4 p-3 text-sm font-medium dark:bg-white/5">Boutique Twist<Toggle checked={!!d.twistShop} onChange={v => set('twistShop', v)} label="Boutique Twist" /></label>
         <label className="flex items-center justify-between gap-3 rounded-2xl bg-plum-900/4 p-3 text-sm font-medium dark:bg-white/5">En ligne dans l’app<Toggle checked={active} onChange={setActive} label="En ligne" /></label>
         {field('so', 'Ordre d’affichage (plus petit = plus haut)', <input id="so" type="number" className="input" value={sort} onChange={e => setSort(Number(e.target.value))} />)}
         <div className="flex items-end justify-end gap-2 sm:col-span-2"><button type="button" className="btn-ghost" onClick={onClose}>Annuler</button><button className="btn-primary" disabled={!valid}>Enregistrer</button></div>

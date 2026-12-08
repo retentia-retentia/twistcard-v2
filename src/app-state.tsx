@@ -94,6 +94,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const signOut = useCallback(() => {
     write('tw.auth', false); write('tw.demo', false)
     try { sessionStorage.removeItem('tw.auth') } catch { /* */ }
+    if (session.impersonation) { const id = session.impersonation.clientId; api('/api/auth/logout', {}).finally(() => { location.hash = `admin/clients/${id}`; location.reload() }); return }
     if (session.real) { api('/api/auth/logout', {}).finally(() => { location.hash = ''; location.reload() }); return }
     setAuthed(false)
     location.hash = ''

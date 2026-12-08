@@ -68,8 +68,13 @@ async function migrateSchema() {
     );
     alter table sessions add column if not exists method text;
     alter table sessions add column if not exists user_agent text;
+    alter table sessions add column if not exists admin_id bigint;
     alter table clients add column if not exists blocked boolean not null default false;
     alter table clients add column if not exists last_login_at timestamptz;
+    alter table clients add column if not exists ac_contact_id text;
+    alter table clients add column if not exists source text;
+    alter table clients add column if not exists imported_at timestamptz;
+    alter table clients add column if not exists ac_updated_at timestamptz;
     alter table audit add column if not exists admin_id bigint;
     alter table audit add column if not exists ip text;
     create index if not exists audit_client_idx on audit(client_id, at desc);
@@ -150,7 +155,7 @@ export function limited(key, max, windowMs) {
 }
 
 /* ---------- status server (lecture seule) ---------- */
-async function statusGet(path) {
+export async function statusGet(path) {
   const r = await fetch(`${STATUS_URL}${path}`, { headers: { 'x-api-key': STATUS_GET_KEY }, signal: AbortSignal.timeout(20_000) });
   const body = await r.json().catch(() => ({}));
   return { status: r.status, body };
@@ -241,7 +246,18 @@ async function checkSms(l10, code) {
 }
 
 /* ---------- sessions ---------- */
+/** Mode « voir comme le client » : cookie tw_v, session courte créée par un admin, lecture seule. */
+async function viewInfo(req) {
+  const tok = cookie(req, 'tw_v');
+  if (!tok) return null;
+  const r = await pool.query(`select s.client_id, s.method, s.created_at, s.expires_at, s.admin_id, a.email admin_email
+    from sessions s join admins a on a.id=s.admin_id and not a.disabled
+    where s.token_hash=$1 and s.method='impersonate' and s.expires_at > now()`, [sha(tok)]);
+  return r.rows[0] ?? null;
+}
 async function sessionInfo(req) {
+  const v = await viewInfo(req);
+  if (v) return v;
   const tok = cookie(req, 'tw_s');
   if (!tok) return null;
   const r = await pool.query('select s.client_id, s.method, s.created_at from sessions s join clients c on c.id=s.client_id where s.token_hash=$1 and s.expires_at > now() and not c.blocked', [sha(tok)]);
@@ -301,6 +317,10 @@ export async function handleApi(req, res, url, ip) {
   if (p.startsWith('/api/admin/')) return handleAdmin(req, res, url, ip);
 
   try {
+    // Admin en mode « voir comme le client » : aucune action ne passe, sauf quitter ce mode.
+    const view = cookie(req, 'tw_v') ? await viewInfo(req) : null;
+    if (view && req.method !== 'GET' && p !== '/api/auth/logout') return json(res, 403, { error: 'read_only' });
+
     if (req.method === 'POST' && (p === '/api/auth/send' || p === '/api/twist-code/send')) {
       const body = await readBody(req);
       let l10;
@@ -423,6 +443,12 @@ export async function handleApi(req, res, url, ip) {
       const m = await me(cid);
       const si = await sessionInfo(req);
       if (m) m.user.canResetPassword = si?.method === 'sms' && Date.now() - new Date(si.created_at).getTime() < 15 * 60_000;
+      if (m && si?.method === 'impersonate') {
+        // Infos sensibles cachées : numéro de carte complet, TWIST CODE (bloqué plus haut), changement de mot de passe.
+        m.card && (m.card.numberFull = m.card.numberMasked);
+        m.user.canResetPassword = false;
+        m.impersonation = { admin: si.admin_email, until: si.expires_at, clientId: String(cid) };
+      }
       return json(res, 200, m);
     }
 
@@ -431,6 +457,12 @@ export async function handleApi(req, res, url, ip) {
       return json(res, 200, { merchants: r.rows.map(x => x.data) });
     }
 
+    if (req.method === 'POST' && p === '/api/auth/logout' && cookie(req, 'tw_v')) {
+      const v = await viewInfo(req);
+      await pool.query(`delete from sessions where token_hash=$1 and method='impersonate'`, [sha(cookie(req, 'tw_v'))]);
+      if (v) audit(v.client_id, 'admin_impersonate_end', null, v.admin_id, ip);
+      return json(res, 200, { ok: true, clientId: v ? String(v.client_id) : null }, { 'Set-Cookie': 'tw_v=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0' });
+    }
     if (req.method === 'POST' && p === '/api/auth/logout') {
       const tok = cookie(req, 'tw_s');
       const cid = await sessionClient(req);

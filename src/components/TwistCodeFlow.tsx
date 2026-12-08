@@ -48,6 +48,9 @@ export function TwistCodeFlow({ onUnlocked }: { onUnlocked?: () => void }) {
     catch { showToast(t('Copie impossible ici', 'Copy not available here')) }
   }
 
+  if (session.impersonation) return (
+    <div className="rounded-2xl bg-plum-50 p-4 text-sm dark:bg-white/5">Mode admin : le TWIST CODE du client reste caché et aucun SMS n’est envoyé.</div>
+  )
   return (
     <div className="relative">
       <AnimatePresence mode="wait">

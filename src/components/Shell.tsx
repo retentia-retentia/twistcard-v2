@@ -5,7 +5,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useApp, useT, type Route } from '../app-state'
-import { contact, merchants, notices as initialNotices, openMerchant, user } from '../data'
+import { contact, merchants, notices as initialNotices, openMerchant, session, user } from '../data'
 import { Logo } from './Logo'
 
 type NavItem = { route: Route; icon: LucideIcon; fr: string; en: string; external?: string }
@@ -23,7 +23,7 @@ const MOBILE: Route[] = ['accueil', 'carte', 'marchands', 'recompenses']
 
 export function Shell({ children }: { children: ReactNode }) {
   const t = useT()
-  const { route, toast } = useApp()
+  const { route, toast, signOut } = useApp()
   const [palette, setPalette] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
@@ -51,6 +51,12 @@ export function Shell({ children }: { children: ReactNode }) {
       </aside>
 
       <div className="flex min-h-dvh flex-col">
+        {session.impersonation && (
+          <div role="status" className="sticky top-0 z-40 flex flex-wrap items-center justify-between gap-2 bg-twist-magenta px-4 py-2 text-sm font-semibold text-white">
+            <span>Mode admin, lecture seule : vous voyez l’app comme {[user.firstName, user.lastName].filter(Boolean).join(' ')}. Le TWIST CODE et le numéro complet sont cachés.</span>
+            <button className="rounded-full bg-white/20 px-3 py-1 hover:bg-white/30" onClick={signOut}>Quitter ce mode</button>
+          </div>
+        )}
         <TopBar onSearch={() => setPalette(true)} onNotif={() => setNotifOpen(true)} />
         <main id="main" className="mx-auto w-full max-w-[1180px] flex-1 px-4 pt-6 pb-28 sm:px-6 lg:px-10 lg:pt-10 lg:pb-16">
           <AnimatePresence mode="wait">

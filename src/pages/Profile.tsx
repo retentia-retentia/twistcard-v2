@@ -98,6 +98,9 @@ function SecurityTab() {
     showToast(r.status === 401 ? t('Mot de passe actuel incorrect', 'Current password is incorrect') : r.status === 429 ? t('Trop d’essais, réessayez plus tard', 'Too many attempts, try later') : t('Enregistrement impossible', 'Could not save'))
   }
   const secret = 'TWST 7Q2K M4XP R8NB'
+  if (session.impersonation) return (
+    <section className="surface p-6 sm:p-8"><h2 className="h2">Sécurité</h2><p className="mt-2 text-sm muted">Mode admin : le mot de passe et les réglages de sécurité du client ne sont ni affichés ni modifiables.</p></section>
+  )
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <section className="surface p-6 sm:p-8">
