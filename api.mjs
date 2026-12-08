@@ -9,6 +9,7 @@
 import pg from 'pg';
 import { randomBytes, createHash, scrypt as _scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
+import { handleAdmin, bootstrapAdmin } from './admin.mjs';
 const scrypt = promisify(_scrypt);
 
 const STATUS_URL = (process.env.STATUS_URL || 'https://twist-status-server.onrender.com').replace(/\/$/, '');
@@ -20,12 +21,16 @@ const RESYNC_MS = 5 * 60 * 1000;
 
 export const apiEnabled = Boolean(process.env.DATABASE_URL && STATUS_GET_KEY);
 
-const pool = apiEnabled
+export const pool = apiEnabled
   ? new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 5, ssl: /render\.com/.test(process.env.DATABASE_URL) ? { rejectUnauthorized: false } : undefined })
   : null;
 
 export async function migrate() {
   if (!pool) return;
+  await migrateSchema();
+  await bootstrapAdmin();
+}
+async function migrateSchema() {
   await pool.query(`
     create table if not exists clients (
       id            bigserial primary key,
@@ -62,6 +67,37 @@ export async function migrate() {
       expires_at  timestamptz not null
     );
     alter table sessions add column if not exists method text;
+    alter table sessions add column if not exists user_agent text;
+    alter table clients add column if not exists blocked boolean not null default false;
+    alter table clients add column if not exists last_login_at timestamptz;
+    alter table audit add column if not exists admin_id bigint;
+    alter table audit add column if not exists ip text;
+    create index if not exists audit_client_idx on audit(client_id, at desc);
+    create index if not exists audit_at_idx on audit(at desc);
+    create table if not exists admins (
+      id            bigserial primary key,
+      email         text unique not null,
+      name          text,
+      role          text not null check (role in ('admin','super_admin')),
+      password_hash text not null,
+      disabled      boolean not null default false,
+      created_at    timestamptz not null default now(),
+      last_login_at timestamptz
+    );
+    create table if not exists admin_sessions (
+      token_hash  text primary key,
+      admin_id    bigint not null references admins(id) on delete cascade,
+      created_at  timestamptz not null default now(),
+      expires_at  timestamptz not null
+    );
+    create table if not exists merchants (
+      id          text primary key,
+      data        jsonb not null,
+      active      boolean not null default true,
+      sort        int not null default 100,
+      updated_at  timestamptz not null default now(),
+      updated_by  bigint
+    );
     alter table clients add column if not exists password_hash text;
     alter table clients add column if not exists password_set_at timestamptz;
     create index if not exists clients_email_idx on clients(lower(email));
@@ -77,7 +113,7 @@ export async function migrate() {
 
 /* ---------- utilitaires ---------- */
 const last10 = (v) => String(v || '').replace(/\D/g, '').slice(-10);
-const sha = (s) => createHash('sha256').update(s).digest('hex');
+export const sha = (s) => createHash('sha256').update(s).digest('hex');
 const num = (v) => { const n = Number(String(v ?? '').replace(/[^0-9.-]/g, '')); return Number.isFinite(n) ? n : null; };
 export const cardNumberFromLoan = (loanId) => {
   const d = String(loanId || '').replace(/\D/g, '');
@@ -85,27 +121,27 @@ export const cardNumberFromLoan = (loanId) => {
   return d ? `71461567${d}` : null;
 };
 
-function json(res, status, body, headers = {}) {
+export function json(res, status, body, headers = {}) {
   res.statusCode = status;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   for (const [k, v] of Object.entries(headers)) res.setHeader(k, v);
   res.end(JSON.stringify(body));
 }
-async function readBody(req) {
+export async function readBody(req, max = 10_000) {
   let size = 0; const chunks = [];
-  for await (const c of req) { size += c.length; if (size > 10_000) throw new Error('too_large'); chunks.push(c); }
+  for await (const c of req) { size += c.length; if (size > max) throw new Error('too_large'); chunks.push(c); }
   try { return JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'); } catch { return {}; }
 }
-function cookie(req, name) {
+export function cookie(req, name) {
   const m = (req.headers.cookie || '').match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
   return m ? decodeURIComponent(m[1]) : null;
 }
-const audit = (client_id, event, detail) =>
-  pool.query('insert into audit (client_id, event, detail) values ($1,$2,$3)', [client_id, event, detail || null]).catch(() => {});
+export const audit = (client_id, event, detail, admin_id = null, ip = null) =>
+  pool.query('insert into audit (client_id, event, detail, admin_id, ip) values ($1,$2,$3,$4,$5)', [client_id, event, detail || null, admin_id, ip]).catch(() => {});
 
 /* ---------- limites d'essais (en mémoire) ---------- */
 const buckets = new Map();
-function limited(key, max, windowMs) {
+export function limited(key, max, windowMs) {
   const now = Date.now();
   const b = buckets.get(key);
   if (!b || now - b.since > windowMs) { buckets.set(key, { n: 1, since: now }); return false; }
@@ -125,7 +161,7 @@ async function phoneKnown(l10) {
 }
 
 /** Va chercher la dernière fiche du client au status server et la copie dans la BD. */
-async function syncByPhone(l10) {
+export async function syncByPhone(l10) {
   const { status, body } = await statusGet(`/admin/find-latest-by-phone?phone=${l10}`);
   if (status !== 200 || !body.success || !body.entry) return null;
   const e = body.entry;
@@ -164,25 +200,25 @@ async function syncByPhone(l10) {
 }
 
 /* ---------- mots de passe (scrypt) ---------- */
-async function hashPassword(pw) {
+export async function hashPassword(pw) {
   const salt = randomBytes(16);
   const key = await scrypt(pw, salt, 64, { N: 16384, r: 8, p: 1 });
   return `scrypt$${salt.toString('base64')}$${key.toString('base64')}`;
 }
-async function checkPassword(pw, stored) {
+export async function checkPassword(pw, stored) {
   const [alg, s, k] = String(stored || '').split('$');
   if (alg !== 'scrypt' || !s || !k) return false;
   const key = await scrypt(pw, Buffer.from(s, 'base64'), 64, { N: 16384, r: 8, p: 1 });
   const ref = Buffer.from(k, 'base64');
   return ref.length === key.length && timingSafeEqual(ref, key);
 }
-const DUMMY_HASH = 'scrypt$AAAAAAAAAAAAAAAAAAAAAA==$' + Buffer.alloc(64).toString('base64');
+export const DUMMY_HASH = 'scrypt$AAAAAAAAAAAAAAAAAAAAAA==$' + Buffer.alloc(64).toString('base64');
 
 /** Trouve le client par courriel : d'abord dans la BD, sinon au status server (puis copie dans la BD). */
 async function clientByEmail(email) {
   const e = String(email || '').trim().toLowerCase();
   if (!/^\S+@\S+\.\S+$/.test(e)) return null;
-  let row = (await pool.query('select id, phone_last10, password_hash from clients where lower(email)=$1 order by updated_at desc limit 1', [e])).rows[0];
+  let row = (await pool.query('select id, phone_last10, password_hash, blocked from clients where lower(email)=$1 order by updated_at desc limit 1', [e])).rows[0];
   if (row) return row;
   const { status, body } = await statusGet(`/lookup/by-email?email=${encodeURIComponent(e)}`);
   if (status !== 200 || !body.success) return null;
@@ -190,7 +226,7 @@ async function clientByEmail(email) {
   if (!phone) return null;
   const id = await syncByPhone(last10(phone));
   if (!id) return null;
-  row = (await pool.query('select id, phone_last10, password_hash from clients where id=$1', [id])).rows[0];
+  row = (await pool.query('select id, phone_last10, password_hash, blocked from clients where id=$1', [id])).rows[0];
   return row || null;
 }
 async function sendSms(l10) {
@@ -208,13 +244,14 @@ async function checkSms(l10, code) {
 async function sessionInfo(req) {
   const tok = cookie(req, 'tw_s');
   if (!tok) return null;
-  const r = await pool.query('select client_id, method, created_at from sessions where token_hash=$1 and expires_at > now()', [sha(tok)]);
+  const r = await pool.query('select s.client_id, s.method, s.created_at from sessions s join clients c on c.id=s.client_id where s.token_hash=$1 and s.expires_at > now() and not c.blocked', [sha(tok)]);
   return r.rows[0] ?? null;
 }
 async function sessionClient(req) { return (await sessionInfo(req))?.client_id ?? null; }
 async function newSession(clientId, method = 'sms', remember = true) {
   const tok = randomBytes(32).toString('base64url');
   const days = remember ? SESSION_DAYS : 1;
+  pool.query('update clients set last_login_at=now() where id=$1', [clientId]).catch(() => {});
   await pool.query(`insert into sessions (token_hash, client_id, expires_at, method) values ($1,$2, now() + interval '${days} days', $3)`, [sha(tok), clientId, method]);
   // sans « rester connecté » : cookie de session (effacé à la fermeture du navigateur)
   return `tw_s=${tok}; Path=/; HttpOnly; Secure; SameSite=Strict${remember ? `; Max-Age=${SESSION_DAYS * 86400}` : ''}`;
@@ -228,7 +265,7 @@ function expiryMMYY(v) {
   return s || null;
 }
 
-async function me(clientId) {
+export async function me(clientId) {
   const c = (await pool.query('select * from clients where id=$1', [clientId])).rows[0];
   if (!c) return null;
   const l = (await pool.query('select * from loans where client_id=$1 order by synced_at desc limit 1', [clientId])).rows[0];
@@ -261,6 +298,7 @@ export async function handleApi(req, res, url, ip) {
   const p = url.pathname;
   if (p === '/api/config') return json(res, 200, { live: apiEnabled });
   if (!apiEnabled) return json(res, 503, { error: 'api_off' });
+  if (p.startsWith('/api/admin/')) return handleAdmin(req, res, url, ip);
 
   try {
     if (req.method === 'POST' && (p === '/api/auth/send' || p === '/api/twist-code/send')) {
@@ -302,12 +340,13 @@ export async function handleApi(req, res, url, ip) {
       // Le serveur OTP répond success:true + middle4 seulement si Twilio a approuvé le code.
       if (!j.success) return json(res, 401, { error: 'code' });
       if (p === '/api/twist-code/verify') {
-        audit(cid, 'twist_code_shown');
+        audit(cid, 'twist_code_shown', null, null, ip);
         return json(res, 200, { middle4: j.middle4 });
       }
       const clientId = await syncByPhone(l10);
       if (!clientId) return json(res, 404, { error: 'no_client' });
-      audit(clientId, 'login');
+      if ((await pool.query('select blocked from clients where id=$1', [clientId])).rows[0]?.blocked) return json(res, 401, { error: 'code' });
+      audit(clientId, 'login_sms', null, null, ip);
       return json(res, 200, await me(clientId), { 'Set-Cookie': await newSession(clientId) });
     }
 
@@ -317,7 +356,8 @@ export async function handleApi(req, res, url, ip) {
       const body = await readBody(req);
       const email = String(body.email || '').trim().toLowerCase();
       if (limited(`start:ip:${ip}`, 20, 3600_000) || limited(`start:em:${email}`, 6, 600_000)) return json(res, 429, { error: 'rate' });
-      const c = await clientByEmail(email);
+      let c = await clientByEmail(email);
+      if (c?.blocked) c = null; // accès bloqué par un admin : même réponse neutre
       if (c && ALLOWED.length && !ALLOWED.includes(c.phone_last10)) return json(res, 200, { method: 'sms', phoneLast4: null });
       if (c?.password_hash && !body.forceSms) return json(res, 200, { method: 'password' });
       if (!c) return json(res, 200, { method: 'sms', phoneLast4: null }); // réponse neutre : on ne révèle pas qui est client
@@ -332,9 +372,9 @@ export async function handleApi(req, res, url, ip) {
       if (limited(`pw:em:${email}`, 6, 900_000) || limited(`pw:ip:${ip}`, 30, 3600_000)) return json(res, 429, { error: 'rate' });
       const c = await clientByEmail(email);
       const ok = await checkPassword(String(body.password || ''), c?.password_hash || DUMMY_HASH);
-      if (!c || !ok || (ALLOWED.length && !ALLOWED.includes(c.phone_last10))) { audit(c?.id ?? null, 'password_fail'); return json(res, 401, { error: 'credentials' }); }
+      if (!c || !ok || c.blocked || (ALLOWED.length && !ALLOWED.includes(c.phone_last10))) { audit(c?.id ?? null, 'password_fail', { email }, null, ip); return json(res, 401, { error: 'credentials' }); }
       await syncByPhone(c.phone_last10).catch(() => {});
-      audit(c.id, 'login_password');
+      audit(c.id, 'login_password', null, null, ip);
       return json(res, 200, await me(c.id), { 'Set-Cookie': await newSession(c.id, 'password', body.remember !== false) });
     }
 
@@ -344,11 +384,11 @@ export async function handleApi(req, res, url, ip) {
       const code = String(body.code || '').replace(/\D/g, '');
       // Même recherche qu'à l'étape 1 : le courriel tapé peut différer du courriel du dernier envoi du fournisseur
       const c = await clientByEmail(email);
-      if (!c || code.length < 4) return json(res, 401, { error: 'code' });
+      if (!c || c.blocked || code.length < 4) return json(res, 401, { error: 'code' });
       if (limited(`verify:ph:${c.phone_last10}`, 5, 600_000) || limited(`verify:ip:${ip}`, 20, 3600_000)) return json(res, 429, { error: 'rate' });
       if (!(await checkSms(c.phone_last10, code)).ok) return json(res, 401, { error: 'code' });
       await syncByPhone(c.phone_last10).catch(() => {});
-      audit(c.id, 'login_sms');
+      audit(c.id, 'login_sms', null, null, ip);
       const m = await me(c.id);
       m.user.canResetPassword = true;
       return json(res, 200, m, { 'Set-Cookie': await newSession(c.id, 'sms') });
@@ -368,7 +408,7 @@ export async function handleApi(req, res, url, ip) {
       const cur = (await pool.query('select password_hash from clients where id=$1', [cid])).rows[0]?.password_hash;
       if (cur && !recentSms && !(await checkPassword(String(body.current || ''), cur))) return json(res, 401, { error: 'current' });
       await pool.query('update clients set password_hash=$1, password_set_at=now() where id=$2', [await hashPassword(pw), cid]);
-      audit(cid, 'password_set');
+      audit(cid, 'password_set', null, null, ip);
       return json(res, 200, { ok: true });
     }
 
@@ -386,8 +426,15 @@ export async function handleApi(req, res, url, ip) {
       return json(res, 200, m);
     }
 
+    if (req.method === 'GET' && p === '/api/merchants') {
+      const r = await pool.query('select data from merchants where active order by sort, id');
+      return json(res, 200, { merchants: r.rows.map(x => x.data) });
+    }
+
     if (req.method === 'POST' && p === '/api/auth/logout') {
       const tok = cookie(req, 'tw_s');
+      const cid = await sessionClient(req);
+      if (cid) audit(cid, 'logout', null, null, ip);
       if (tok) await pool.query('delete from sessions where token_hash=$1', [sha(tok)]);
       return json(res, 200, { ok: true }, { 'Set-Cookie': 'tw_s=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0' });
     }

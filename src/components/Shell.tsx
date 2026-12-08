@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  ArrowLeftRight, Bell, CreditCard, Download, ExternalLink, FileText, Gift, HandCoins, House, KeyRound, Languages,
+  ArrowLeftRight, Bell, CreditCard, ExternalLink, FileText, Gift, HandCoins, House, KeyRound, Languages,
   LifeBuoy, LogOut, Megaphone, Moon, Search, Shield, Store, Sun, SunMoon, User, type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -47,10 +47,6 @@ export function Shell({ children }: { children: ReactNode }) {
         <nav className="mt-8 flex flex-1 flex-col gap-1" aria-label={t('Navigation principale', 'Main navigation')}>
           {NAV.map(n => <SideLink key={n.route} item={n} active={route === n.route || (n.route === 'carte' && route === 'twist-code')} />)}
         </nav>
-        <a href="#installer" className="mb-3 flex items-center gap-3 rounded-2xl bg-white/8 p-3 text-sm hover:bg-white/12">
-          <Download size={18} className="text-twist-orange" />
-          <span><span className="block font-semibold">{t("Installer l'app", 'Install the app')}</span><span className="text-white/60">{t('iPhone, Android, ordinateur', 'iPhone, Android, desktop')}</span></span>
-        </a>
         <ProfileButton />
       </aside>
 
@@ -221,7 +217,6 @@ function MoreSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
       </div>
       <div className="mt-3 grid gap-2">
         <a href="#profil" className="btn-ghost justify-start"><User size={18} />{t('Profil et paramètres', 'Profile & settings')}</a>
-        <a href="#installer" className="btn-ghost justify-start"><Download size={18} />{t("Installer l'app", 'Install the app')}</a>
       </div>
     </Sheet>
   )

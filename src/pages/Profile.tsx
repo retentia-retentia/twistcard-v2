@@ -1,4 +1,4 @@
-import { Apple, Bell, Check, Copy, Download, Eye, EyeOff, Lock, Monitor, QrCode, Smartphone } from 'lucide-react'
+import { Bell, Check, Copy, Eye, EyeOff, Lock, Monitor, QrCode, Smartphone } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useApp, useT, type Route } from '../app-state'
 import { api, contact, session, user } from '../data'
@@ -166,14 +166,13 @@ function FakeQr() {
 
 function DevicesTab() {
   const t = useT()
-  const [push, setPush] = useState(false)
+
   const [email, setEmail] = useState(true)
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <section className="surface p-6 sm:p-8">
         <h2 className="h2 flex items-center gap-2"><Bell size={20} />{t('Notifications', 'Notifications')}</h2>
         <div className="mt-6 grid gap-3">
-          <label className="flex items-center justify-between gap-4 rounded-2xl bg-plum-900/3 p-4 dark:bg-white/5"><span><span className="block font-semibold">{t('Notifications push', 'Push notifications')}</span><span className="text-sm muted">{t('Même quand l’app est fermée', 'Even when the app is closed')}</span></span><Toggle checked={push} onChange={setPush} label={t('Notifications push', 'Push notifications')} /></label>
           <label className="flex items-center justify-between gap-4 rounded-2xl bg-plum-900/3 p-4 dark:bg-white/5"><span><span className="block font-semibold">{t('Courriels', 'Emails')}</span><span className="text-sm muted">{t('Relevés, sécurité, nouveaux marchands', 'Statements, security, new merchants')}</span></span><Toggle checked={email} onChange={setEmail} label={t('Courriels', 'Emails')} /></label>
         </div>
       </section>
@@ -182,33 +181,9 @@ function DevicesTab() {
         <div className="mt-6 grid place-items-center gap-3 rounded-3xl border border-dashed border-plum-900/15 p-8 text-center dark:border-white/15">
           <Monitor className="muted" />
           <p className="font-semibold">{t('Aucun appareil connecté', 'No connected devices')}</p>
-          <p className="text-sm muted">{t('Installez l’app sur votre téléphone ou votre ordinateur pour la retrouver ici.', 'Install the app on your phone or computer to see it here.')}</p>
-          <a href="#installer" className="btn-ghost mt-2"><Download size={16} />{t("Installer l'app", 'Install the app')}</a>
+          <p className="text-sm muted">{t('Les navigateurs où vous êtes connecté apparaîtront ici.', 'Browsers where you are signed in will appear here.')}</p>
         </div>
       </section>
-    </div>
-  )
-}
-
-export function Install() {
-  const t = useT()
-  const ways = [
-    { icon: Apple, title: 'iPhone et iPad', titleEn: 'iPhone & iPad', fr: ['Ouvrez app.twistcard.ca dans Safari.', 'Touchez le bouton Partager.', 'Choisissez « Sur l’écran d’accueil ».'], en: ['Open app.twistcard.ca in Safari.', 'Tap the Share button.', 'Choose “Add to Home Screen”.'] },
-    { icon: Smartphone, title: 'Android', titleEn: 'Android', fr: ['Ouvrez app.twistcard.ca dans Chrome.', 'Touchez le menu ⋮.', 'Choisissez « Installer l’application ».'], en: ['Open app.twistcard.ca in Chrome.', 'Tap the ⋮ menu.', 'Choose “Install app”.'] },
-    { icon: Monitor, title: 'Ordinateur', titleEn: 'Desktop', fr: ['Ouvrez app.twistcard.ca dans Chrome ou Edge.', 'Cliquez l’icône d’installation dans la barre d’adresse.', 'Confirmez « Installer ».'], en: ['Open app.twistcard.ca in Chrome or Edge.', 'Click the install icon in the address bar.', 'Confirm “Install”.'] },
-  ]
-  return (
-    <div>
-      <PageHeader eyebrow={t("Installer l'app", 'Install the app')} title={t('TWIST sur votre écran d’accueil.', 'TWIST on your home screen.')} lead={t('Un accès en un geste, en plein écran, avec les notifications.', 'One-tap access, full screen, with notifications.')} />
-      <div className="grid gap-4 md:grid-cols-3">
-        {ways.map(w => (
-          <section key={w.title} className="surface p-6">
-            <w.icon className="text-twist-orange-dark dark:text-twist-orange" />
-            <h2 className="mt-4 text-lg font-bold">{t(w.title, w.titleEn)}</h2>
-            <ol className="mt-3 grid gap-2 text-[15px]">{(t('fr', 'en') === 'fr' ? w.fr : w.en).map((s, i) => <li key={i} className="flex gap-3"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-plum-900/6 text-xs font-bold dark:bg-white/10">{i + 1}</span>{s}</li>)}</ol>
-          </section>
-        ))}
-      </div>
     </div>
   )
 }

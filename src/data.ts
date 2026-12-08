@@ -85,6 +85,8 @@ export type Merchant = {
   payment: boolean; perks: boolean; color: string; ink: string; short: { fr: string; en: string }; description: string
   /** Logo SVG de la boutique (texte SVG, boutiques Twist Ecom) */
   logo?: string
+  /** Logo en image (https), géré dans l'admin */
+  logoUrl?: string
   /** Boutique Twist Ecom (Shop Hub Group), payable avec Twist Pay */
   twistShop?: boolean
   /** Nombre de produits au catalogue */

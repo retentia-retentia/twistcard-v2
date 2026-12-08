@@ -13,6 +13,11 @@ export function MerchantLogo({ m, className = '' }: { m: Merchant; className?: s
       {m.twistShop && <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-plum-800 py-0.5 pr-2 pl-1 text-[10px] font-bold text-white"><WMark size={14} />TWIST</span>}
     </div>
   )
+  if (m.logoUrl) return (
+    <div className={`grid place-items-center rounded-2xl bg-white ring-1 ring-black/5 ${className}`}>
+      <img src={m.logoUrl} alt={m.name} loading="lazy" className="max-h-[70%] w-[70%] object-contain" />
+    </div>
+  )
   const words = m.name.replace('&', '').split(/\s+/).filter(Boolean)
   return (
     <div className={`grid place-items-center rounded-2xl ring-1 ring-black/5 ${className}`} style={{ background: m.color, color: m.ink }}>

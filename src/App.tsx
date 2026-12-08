@@ -1,10 +1,12 @@
+import { useEffect, useState } from 'react'
+import { AdminApp } from './admin/Admin'
 import { AppProvider, useApp } from './app-state'
 import { Shell } from './components/Shell'
 import { CardPage, TwistCodePage } from './pages/Card'
 import { Home } from './pages/Home'
 import { Login } from './pages/Login'
 import { Merchants } from './pages/Merchants'
-import { Install, Profile } from './pages/Profile'
+import { Profile } from './pages/Profile'
 import { Rewards } from './pages/Rewards'
 import { BalanceTransfer, CashAdvance, Documents, Support } from './pages/Services'
 
@@ -23,13 +25,21 @@ function Router() {
       case 'documents': return <Documents />
       case 'support': return <Support />
       case 'profil': case 'securite': case 'appareils': return <Profile />
-      case 'installer': return <Install />
       default: return <Home />
     }
   })()
   return <Shell>{page}</Shell>
 }
 
+const isAdminHash = () => /^#admin(\/|$)/.test(window.location.hash)
+
 export default function App() {
+  const [admin, setAdmin] = useState(isAdminHash)
+  useEffect(() => {
+    const on = () => setAdmin(isAdminHash())
+    window.addEventListener('hashchange', on)
+    return () => window.removeEventListener('hashchange', on)
+  }, [])
+  if (admin) return <AdminApp />
   return <AppProvider><Router /></AppProvider>
 }

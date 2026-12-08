@@ -1,4 +1,4 @@
-import { api, hydrate, session } from './data'
+import { api, hydrate, merchants, session, type Merchant } from './data'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 export type Lang = 'fr' | 'en'
@@ -6,7 +6,7 @@ export type Theme = 'light' | 'dark' | 'system'
 
 export const ROUTES = [
   'accueil', 'carte', 'twist-code', 'recompenses', 'marchands', 'avance-de-fonds',
-  'transfert-de-solde', 'documents', 'support', 'profil', 'securite', 'appareils', 'installer',
+  'transfert-de-solde', 'documents', 'support', 'profil', 'securite', 'appareils',
 ] as const
 export type Route = (typeof ROUTES)[number]
 
@@ -47,6 +47,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const cfg = await api<{ live: boolean }>('/api/config')
       if (cfg.ok && cfg.data.live) {
         session.live = true; setLive(true)
+        // Marchands gérés dans l'admin (si la liste en base n'est pas vide)
+        const ml = await api<{ merchants: Partial<Merchant>[] }>('/api/merchants')
+        if (ml.ok && ml.data.merchants?.length) merchants.splice(0, merchants.length, ...ml.data.merchants.map((m: Partial<Merchant>) => ({ short: { fr: '', en: '' }, description: '', color: '#ffffff', ink: '#1c1c1c', domain: '', payment: true, perks: false, ...m } as Merchant)))
         const me = await api('/api/me')
         if (me.ok) { hydrate(me.data); setAuthed(true) }
         else if (!read('tw.demo', false)) setAuthed(false)
@@ -112,7 +115,8 @@ export function useApp() {
 
 /** Traduction en ligne : t('Bonjour', 'Hello') */
 export function useT() {
-  const { lang } = useApp()
+  // Hors de l'app client (espace admin), on reste en français.
+  const lang = useContext(AppCtx)?.lang ?? 'fr'
   return useCallback((fr: string, en: string) => (lang === 'fr' ? fr : en), [lang])
 }
 
