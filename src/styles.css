@@ -1,0 +1,63 @@
+/*
+  VOICE   : fintech chaleureuse et rassurante, pour des gens qui (re)bâtissent leur crédit. Claire, jamais froide.
+  IDEA    : le portefeuille. La carte TWIST est l'objet central, tout gravite autour d'elle.
+  PICTURE : la carte 3D (recto/verso) + l'anneau de crédit disponible.
+  COLOUR  : prune TWIST #3b0a4a dominante, orange TWIST #f48d1c pour l'action, magenta #e6177f en accent rare.
+  TYPE    : Plus Jakarta Sans (proche de la General Sans du portail actuel), 4 tailles.
+*/
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --color-plum-50: #faf5fb;
+  --color-plum-100: #f3e8f6;
+  --color-plum-200: #e4cdea;
+  --color-plum-300: #c99ad6;
+  --color-plum-400: #a462b8;
+  --color-plum-500: #7d2d95;
+  --color-plum-600: #651679;
+  --color-plum-700: #590071;
+  --color-plum-800: #3b0a4a;
+  --color-plum-900: #250630;
+  --color-plum-950: #14031b;
+  --color-twist-orange: #f48d1c;
+  --color-twist-orange-dark: #d9740a;
+  --color-twist-magenta: #e6177f;
+  --color-sand: #fbf7f3;
+  --radius-4xl: 2rem;
+}
+
+html { scroll-behavior: smooth; }
+body {
+  @apply bg-sand text-plum-950 antialiased dark:bg-plum-950 dark:text-plum-50;
+  font-feature-settings: "ss01", "cv11";
+}
+* { min-width: 0; }
+
+:focus-visible { outline: 3px solid var(--color-twist-orange); outline-offset: 2px; border-radius: 10px; }
+
+@utility surface { @apply rounded-3xl bg-white shadow-[0_1px_0_rgba(59,10,74,.04),0_12px_32px_-12px_rgba(59,10,74,.14)] ring-1 ring-plum-900/5 dark:bg-plum-900/60 dark:ring-white/8 dark:shadow-none; }
+@utility muted { @apply text-plum-900/60 dark:text-plum-100/60; }
+@utility eyebrow { @apply text-[13px] font-semibold text-twist-orange-dark dark:text-twist-orange; }
+@utility h1 { @apply text-[clamp(28px,4vw,40px)] font-extrabold leading-[1.08] tracking-tight text-balance; }
+@utility h2 { @apply text-xl font-bold tracking-tight; }
+
+@utility btn { @apply inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl px-5 text-[15px] font-semibold transition active:scale-[.98] disabled:opacity-50 disabled:pointer-events-none; }
+@utility btn-primary { @apply btn bg-twist-orange text-plum-950 hover:bg-[#ff9d33] shadow-[0_8px_20px_-8px_rgba(244,141,28,.7)]; }
+@utility btn-dark { @apply btn bg-plum-800 text-white hover:bg-plum-700 dark:bg-white dark:text-plum-900 dark:hover:bg-plum-100; }
+@utility btn-ghost { @apply btn bg-plum-900/5 text-plum-900 hover:bg-plum-900/10 dark:bg-white/8 dark:text-plum-50 dark:hover:bg-white/12; }
+
+@utility input { @apply min-h-12 w-full rounded-2xl border border-plum-900/12 bg-white px-4 text-base outline-none transition placeholder:text-plum-900/35 focus:border-twist-orange focus:ring-4 focus:ring-twist-orange/20 dark:border-white/12 dark:bg-plum-900 dark:placeholder:text-plum-100/35 read-only:bg-plum-50 read-only:text-plum-900/70 dark:read-only:bg-plum-900/50 dark:read-only:text-plum-100/70; }
+@utility label { @apply mb-1.5 block text-sm font-semibold; }
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }
+
+.card-3d { transform-style: preserve-3d; }
+.backface-hidden { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}

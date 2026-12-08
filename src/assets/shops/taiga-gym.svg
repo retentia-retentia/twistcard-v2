@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 350 80" role="img" aria-label="Taiga Gym">
+  <!-- Symbole : épinette + barre olympique (sapin du Nord / force) -->
+  <rect x="0" y="0" width="80" height="80" rx="14" fill="#17191C"/>
+  <path d="M40 10 L55 28 H47 L60 44 H50 L64 62 H16 L30 44 H20 L33 28 H25 Z" fill="#FF5A1F"/>
+  <rect x="8" y="52" width="64" height="5" fill="#17191C"/>
+  <rect x="10" y="45" width="5" height="19" rx="1.5" fill="#E9EEF2"/>
+  <rect x="65" y="45" width="5" height="19" rx="1.5" fill="#E9EEF2"/>
+  <rect x="15" y="53" width="50" height="3" fill="#E9EEF2"/>
+  <!-- Mot-symbole (convertir le texte en tracés pour la version finale) -->
+  <text x="96" y="58" font-family="'Barlow Condensed', 'Arial Narrow', sans-serif" font-weight="800" font-size="52" letter-spacing="3" fill="#17191C">TAIGA</text>
+  <text x="254" y="58" font-family="'Barlow Condensed', 'Arial Narrow', sans-serif" font-weight="800" font-size="52" letter-spacing="3" fill="#FF5A1F">GYM</text>
+</svg>

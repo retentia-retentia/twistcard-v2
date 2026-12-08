@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 80" role="img" aria-label="Bureau Brio">
+  <!-- Symbole : un « b » construit (fût + boucle) + le point bleu = l'étincelle du brio -->
+  <rect x="0" y="0" width="80" height="80" rx="18" fill="#E8DCCB"/>
+  <rect x="20" y="14" width="9" height="52" rx="2" fill="#1C1C1C"/>
+  <circle cx="40" cy="50" r="12.5" fill="none" stroke="#1C1C1C" stroke-width="9"/>
+  <circle cx="58" cy="20" r="6" fill="#2F5D8C"/>
+  <!-- Mot-symbole -->
+  <text x="98" y="52" font-family="'Sora', 'Helvetica Neue', Arial, sans-serif" font-weight="600" font-size="34" letter-spacing="-0.5" fill="#1C1C1C">bureau</text>
+  <text x="228" y="52" font-family="'Sora', 'Helvetica Neue', Arial, sans-serif" font-weight="300" font-size="34" letter-spacing="-0.5" fill="#1C1C1C">brio</text>
+  <circle cx="312" cy="48" r="4" fill="#2F5D8C"/>
+</svg>

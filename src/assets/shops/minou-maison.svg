@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 80" role="img" aria-label="Minou Maison">
+  <!-- Symbole : une tête de chat qui est aussi une maison (les oreilles = le toit) -->
+  <path d="M12 30 L12 12 L28 24 H52 L68 12 V30 V64 Q68 70 62 70 H18 Q12 70 12 64 Z" fill="#C8643B"/>
+  <path d="M26 42 Q31 37 36 42" stroke="#FBF4EA" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+  <path d="M44 42 Q49 37 54 42" stroke="#FBF4EA" stroke-width="3.2" fill="none" stroke-linecap="round"/>
+  <path d="M37 50 H43 L40 54 Z" fill="#F2C6B4"/>
+  <path d="M33 70 V60 Q40 54 47 60 V70 Z" fill="#FBF4EA"/>
+  <!-- Mot-symbole -->
+  <text x="88" y="54" font-family="'Fraunces', Georgia, serif" font-weight="600" font-size="40" fill="#4A3228">minou</text>
+  <text x="208" y="54" font-family="'Fraunces', Georgia, serif" font-style="italic" font-weight="400" font-size="40" fill="#C8643B">maison</text>
+</svg>

@@ -1,0 +1,144 @@
+// Données de démonstration. Dans la version branchée, tout ceci viendra de l'API TWIST.
+export const user = {
+  firstName: 'Alex',
+  lastName: 'Tremblay',
+  email: 'alex.tremblay@exemple.ca',
+  phoneMasked: '(•••) •••-4321',
+  phoneLast4: '4321',
+  timezone: 'America/Toronto',
+}
+
+export const card = {
+  product: 'Twist Zenith',
+  numberMasked: '7100 •••• •••• 2048',
+  numberFull: '7100 2468 1357 2048',
+  expiry: '12/28',
+  holder: 'Alex Tremblay',
+  purchaseRate: 19.95,
+  purchasePromo: 0,
+  advanceRate: 21.95,
+  advancePromo: 14.95,
+  limit: 1250,
+  available: 860.4,
+  demoTwistCode: '482 917',
+}
+
+export const contact = {
+  phone: '1 (647) 689-8862',
+  phoneHref: 'tel:16476898862',
+  email: 'info@twistcard.ca',
+  faq: 'https://twistcard.ca/faq',
+  terms: 'https://twistcard.ca',
+  statements: 'https://clients.neocapital.ca/accounts/signin/?next=/dashboard/',
+}
+
+import taigaLogo from './assets/shops/taiga-gym.svg?raw'
+import minouLogo from './assets/shops/minou-maison.svg?raw'
+import brioLogo from './assets/shops/bureau-brio.svg?raw'
+import grammeLogo from './assets/shops/gramme.svg?raw'
+import cabrioleLogo from './assets/shops/cabriole.svg?raw'
+import galerieLogo from './assets/shops/galerie-jardin.svg?raw'
+
+export type Category = 'mode' | 'sante' | 'sport' | 'loisirs' | 'animaux' | 'auto' | 'maison' | 'enfants'
+export const categories: { id: Category; fr: string; en: string }[] = [
+  { id: 'mode', fr: 'Mode et bijoux', en: 'Fashion & jewelry' },
+  { id: 'sante', fr: 'Santé et beauté', en: 'Health & beauty' },
+  { id: 'sport', fr: 'Sport', en: 'Fitness' },
+  { id: 'loisirs', fr: 'Loisirs', en: 'Leisure' },
+  { id: 'animaux', fr: 'Animaux', en: 'Pets' },
+  { id: 'auto', fr: 'Auto et assurance', en: 'Auto & insurance' },
+  { id: 'maison', fr: 'Maison et jardin', en: 'Home & garden' },
+  { id: 'enfants', fr: 'Enfants', en: 'Kids' },
+]
+
+export type Merchant = {
+  id: string; name: string; domain: string; url: string; category: Category
+  payment: boolean; perks: boolean; color: string; ink: string; short: { fr: string; en: string }; description: string
+  /** Logo SVG de la boutique (texte SVG, boutiques Twist Ecom) */
+  logo?: string
+  /** Boutique Twist Ecom (Shop Hub Group), payable avec Twist Pay */
+  twistShop?: boolean
+  /** Nombre de produits au catalogue */
+  products?: number
+}
+
+/** Adresse des boutiques Twist Ecom. En local : http://<boutique>.localhost:3000 (lancer start.bat dans twist-commerce). */
+const SHOPS_HOST = (import.meta.env.VITE_SHOPS_HOST as string | undefined) ?? 'localhost:3000'
+const shopUrl = (slug: string) => `http://${slug}.${SHOPS_HOST}`
+
+/** Les 6 boutiques Twist Ecom (projet twist-commerce / Shop Hub Group). */
+export const twistShops: Merchant[] = [
+  { id: 'taigagym', name: 'Taiga Gym', domain: `taigagym.${SHOPS_HOST}`, url: shopUrl('taigagym'), category: 'sport', payment: true, perks: false, twistShop: true, logo: taigaLogo, products: 77, color: '#ffffff', ink: '#17191C',
+    short: { fr: 'Plus fort que l’hiver. Équipement de gym pour la maison.', en: 'Stronger than winter. Home gym equipment.' },
+    description: "Racks, bancs, poids et cardio pour ton garage ou ton sous-sol. Guide d'équipement (espace + objectif + budget) qui compose un ensemble prêt à ajouter au panier, et rabais par palier : −5 % dès 400 $, −10 % dès 800 $. Livraison gratuite partout au Canada." },
+  { id: 'minoumaison', name: 'Minou Maison', domain: `minoumaison.${SHOPS_HOST}`, url: shopUrl('minoumaison'), category: 'animaux', payment: true, perks: false, twistShop: true, logo: minouLogo, products: 86, color: '#ffffff', ink: '#4A3228',
+    short: { fr: 'Ici, le chat est chez lui. Meubles pour chats.', en: 'Where the cat is home. Cat furniture.' },
+    description: 'Des meubles pour chats aussi beaux que votre salon : arbres à chat, catios, meubles à litière. Livraison récurrente à −10 % et 2 griffoirs à −15 %. Livraison gratuite au Canada.' },
+  { id: 'bureaubrio', name: 'Bureau Brio', domain: `bureaubrio.${SHOPS_HOST}`, url: shopUrl('bureaubrio'), category: 'maison', payment: true, perks: false, twistShop: true, logo: brioLogo, products: 68, color: '#ffffff', ink: '#1C1C1C',
+    short: { fr: 'Travailler avec brio. Bureaux et chaises ergonomiques.', en: 'Work with brio. Desks and ergonomic chairs.' },
+    description: "Bureaux assis-debout, chaises ergonomiques et rangements pensés pour les petits espaces. « Composer mon poste » : bureau + chaise + rangement = −10 %. Livraison gratuite au Canada." },
+  { id: 'gramme', name: 'Gramme', domain: `gramme.${SHOPS_HOST}`, url: shopUrl('gramme'), category: 'sante', payment: true, perks: false, twistShop: true, logo: grammeLogo, color: '#ffffff', ink: '#111111',
+    short: { fr: 'La nutrition sportive, au gramme près.', en: 'Sports nutrition, down to the gram.' },
+    description: 'Protéines, créatine, hydratation et vitamines, avec l’étiquette complète sur chaque fiche, un quiz « Trouve ton supplément », des stacks à −10 % et le réachat programmé à −15 %. Catalogue de démonstration en attendant les produits des marques.' },
+  { id: 'cabriole', name: 'Cabriole', domain: `cabriole.${SHOPS_HOST}`, url: shopUrl('cabriole'), category: 'enfants', payment: true, perks: false, twistShop: true, logo: cabrioleLogo, products: 98, color: '#ffffff', ink: '#24263A',
+    short: { fr: 'Ça roule, ça grimpe, ça grandit. Jeux et chambre d’enfant.', en: 'Ride it, climb it, grow with it. Kids’ play and bedroom.' },
+    description: "Véhicules électriques, porteurs, balançoires et mobilier d'enfant, à magasiner par âge, avec un guide cadeaux. Livraison au Canada." },
+  { id: 'galerieetjardin', name: 'Galerie & Jardin', domain: `galerieetjardin.${SHOPS_HOST}`, url: shopUrl('galerieetjardin'), category: 'maison', payment: true, perks: false, twistShop: true, logo: galerieLogo, products: 92, color: '#ffffff', ink: '#1F2A22',
+    short: { fr: 'Vivre dehors, quatre saisons. Galerie, parasols, serres.', en: 'Outdoor living, four seasons. Porch, umbrellas, greenhouses.' },
+    description: 'Salons de galerie, parasols, serres et accessoires de jardin pour vivre dehors au Québec, quatre saisons, avec des calculateurs de taille de parasol et de serre.' },
+]
+
+const partnerMerchants: Merchant[] = [
+  { id: 'milania', name: 'Milania & Co', domain: 'milaniaandco.ca', url: 'https://milaniaandco.ca/', category: 'mode', payment: true, perks: true, color: '#f3e6dc', ink: '#1c1c1c',
+    short: { fr: 'Bijoux et accessoires de mode, livrés partout au Canada.', en: 'Jewelry and fashion accessories, shipped across Canada.' },
+    description: "Milania & Co est une boutique canadienne en ligne spécialisée en bijoux et accessoires de mode. Sélectionnées auprès de fournisseurs de confiance, leurs collections allient élégance, qualité et confort pour sublimer le style du quotidien, du bureau à la soirée. L'équipe mise sur une expérience d'achat simple, un service attentionné, une livraison rapide d'un océan à l'autre et des options de paiement flexibles." },
+  { id: 'ews', name: 'EWS Supplements', domain: 'ews-world.com', url: 'https://ews-world.com/', category: 'sante', payment: true, perks: true, color: '#111111', ink: '#d4a64a',
+    short: { fr: 'Suppléments de performance fabriqués au Canada.', en: 'Performance supplements made in Canada.' },
+    description: "EWS Supplements est une marque spécialisée dans les suppléments de performance conçus pour soutenir les athlètes, les passionnés de fitness et toute personne qui veut atteindre ses objectifs de santé. Fabriqués au Canada à partir d'ingrédients de qualité supérieure, sans compromis sur l'efficacité ni la sécurité, avec une approche scientifique et un engagement total envers la transparence." },
+  { id: 'mindopus', name: 'Mindopus Games', domain: 'mindopus-games.com', url: 'https://mindopus-games.com/', category: 'loisirs', payment: true, perks: true, color: '#ffffff', ink: '#111111',
+    short: { fr: "Jeux d'énigmes immersifs à vivre sur votre téléphone.", en: 'Immersive puzzle games played on your phone.' },
+    description: "Mindopus Games crée des jeux d'énigmes immersifs qui transforment chaque lieu en terrain de jeu. Conçus pour stimuler la logique, la créativité et l'esprit d'équipe, ils allient exploration réelle et défis intellectuels, en famille, entre amis ou entre collègues, directement sur votre téléphone." },
+  { id: 'petsluv', name: 'Pets LUV', domain: 'petsluv.ca', url: 'https://petsluv.ca/', category: 'animaux', payment: true, perks: true, color: '#ffe9ef', ink: '#d6336c',
+    short: { fr: 'Accessoires et essentiels pour vos compagnons.', en: 'Accessories and essentials for your pets.' },
+    description: "Pets LUV est une entreprise canadienne qui offre aux animaux et à leurs humains des produits de qualité, pratiques et adorables. Des accessoires au design unique jusqu'aux essentiels du quotidien, chaque produit allie style, confort et fonctionnalité avec un excellent rapport qualité-prix." },
+  { id: 'activefitness', name: 'Active Fitness Canada', domain: 'activefitnesscanada.com', url: 'https://activefitnesscanada.com/', category: 'sport', payment: true, perks: true, color: '#e8f1ff', ink: '#0b4fb3',
+    short: { fr: 'Équipement de mise en forme, financement offert.', en: 'Fitness equipment, financing available.' },
+    description: "Active Fitness Canada est une boutique canadienne spécialisée en équipement et accessoires de mise en forme. Des produits de fournisseurs certifiés qui allient qualité, performance et durabilité, pour débutants comme athlètes confirmés, avec des options de paiement flexibles, dont le financement, et une livraison rapide partout au pays." },
+  { id: 'drae', name: 'DRAE Collection', domain: 'draecollection.com', url: 'https://draecollection.com/', category: 'mode', payment: true, perks: true, color: '#f5f0ea', ink: '#2b2b2b',
+    short: { fr: 'Bijoux canadiens résistants au ternissement, garantis 1 an.', en: 'Canadian tarnish-resistant jewelry, 1-year warranty.' },
+    description: "DRAE Collection est une marque canadienne de bijoux modernes, élégants et durables. Conçus au Canada avec des matériaux de qualité résistants au ternissement et offerts avec une garantie d'un an, ses modèles allient style intemporel et accessibilité. Livraison dans le monde entier." },
+  { id: 'blossom', name: 'Blossom Balanced Lifestyle', domain: 'blossomblifestyle.com', url: 'https://blossomblifestyle.com/', category: 'sante', payment: true, perks: true, color: '#fdeef3', ink: '#b03a6b',
+    short: { fr: 'Bien-être et suppléments pensés pour les femmes.', en: 'Wellness and supplements designed for women.' },
+    description: "Blossom Balanced Lifestyle est une marque bien-être dédiée aux femmes qui souhaitent cultiver l'équilibre, la vitalité et la confiance en soi. Suppléments de haute qualité et outils d'accompagnement holistiques, du cycle menstruel à la ménopause, à partir d'ingrédients naturels et efficaces." },
+  { id: 'h24', name: 'Service H24', domain: 'serviceh24.ca', url: 'https://serviceh24.ca/', category: 'auto', payment: true, perks: true, color: '#fff3e0', ink: '#e65100',
+    short: { fr: 'Assistance routière 24 h sur 24 au Québec.', en: '24/7 roadside assistance in Québec.' },
+    description: "Service H24 est une entreprise québécoise d'assistance routière rapide, fiable et disponible 24 h sur 24 : survoltage, déverrouillage de portières, crevaison, livraison d'essence ou remorquage. Un service humain, professionnel et transparent pour vous remettre en route en toute sécurité, à toute heure." },
+  { id: 'clicassure', name: 'ClicAssure', domain: 'clicassure.com', url: 'https://www.clicassure.com/', category: 'auto', payment: false, perks: true, color: '#e6f6f4', ink: '#00796b',
+    short: { fr: "Comparez les assurances auto, habitation et entreprise.", en: 'Compare car, home and business insurance.' },
+    description: "ClicAssure est une plateforme québécoise qui simplifie l'achat d'assurances en ligne. Auto, habitation, entreprise ou véhicule récréatif : vous comparez rapidement les meilleures offres et des courtiers certifiés vous proposent des solutions adaptées, sans engagement, avec un service 100 % gratuit." },
+  { id: 'ricos', name: 'Ricos', domain: 'ricos.store', url: 'https://www.ricos.store/', category: 'loisirs', payment: true, perks: true, color: '#e3f4fd', ink: '#0277bd',
+    short: { fr: 'Surfs électriques et planches à pagaie.', en: 'Electric surfboards and paddle boards.' },
+    description: "Ricos est une entreprise québécoise novatrice, toujours à la recherche de produits actuels de qualité et de technologie supérieure. Les surfboards électriques et les planches à pagaie Ricos en sont la parfaite illustration : des produits de loisir uniques au pouvoir électrisant." },
+  { id: 'farmasi', name: 'Farmasi', domain: 'farmasi.ca', url: 'https://www.farmasi.ca/farmasi', category: 'sante', payment: false, perks: true, color: '#fbe9f0', ink: '#c2185b',
+    short: { fr: 'Beauté et bien-être à prix accessibles.', en: 'Affordable beauty and wellness.' },
+    description: "Farmasi est une marque internationale de beauté et de bien-être aux produits de qualité supérieure et à prix accessibles : soins de la peau, maquillage, parfums et suppléments, formulés selon des standards rigoureux et sans cruauté animale." },
+]
+
+/** Boutiques Twist en premier, puis les marchands partenaires. */
+export const merchants: Merchant[] = [...twistShops, ...partnerMerchants]
+
+export type Notice = { id: string; kind: 'info' | 'merchant' | 'security'; fr: string; en: string; when: { fr: string; en: string }; unread: boolean }
+export const notices: Notice[] = [
+  { id: 'n1', kind: 'info', fr: 'Bienvenue dans la nouvelle app TWIST.', en: 'Welcome to the new TWIST app.', when: { fr: "Aujourd'hui", en: 'Today' }, unread: true },
+  { id: 'n2', kind: 'merchant', fr: 'Nouveau marchand partenaire : Ricos.', en: 'New partner merchant: Ricos.', when: { fr: 'Cette semaine', en: 'This week' }, unread: true },
+  { id: 'n3', kind: 'security', fr: 'Activez la double authentification pour protéger votre compte.', en: 'Turn on two-factor authentication to protect your account.', when: { fr: 'Ce mois-ci', en: 'This month' }, unread: false },
+]
+
+/** Ouvre la fiche d'un marchand, même si la page Marchands n'est pas encore affichée. */
+let pendingMerchant: string | null = null
+export function openMerchant(id: string) {
+  pendingMerchant = id
+  if (location.hash !== '#marchands') location.hash = 'marchands'
+  else dispatchEvent(new CustomEvent('tw:merchant', { detail: id }))
+}
+export function takePendingMerchant() { const id = pendingMerchant; pendingMerchant = null; return id }

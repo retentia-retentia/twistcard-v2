@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 64" role="img" aria-label="Cabriole">
+  <circle cx="32" cy="32" r="30" fill="#FFD23F"/>
+  <path d="M14 40 C14 18, 46 14, 48 30 C50 44, 30 48, 26 36 C23 27, 36 24, 38 32" fill="none" stroke="#0F7C74" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="49" cy="15" r="6" fill="#E2482B"/>
+  <text x="76" y="45" font-family="Fredoka, Arial Rounded MT Bold, sans-serif" font-size="40" font-weight="600" fill="#24263A">cabri<tspan fill="#E2482B">o</tspan>le</text>
+</svg>

@@ -1,0 +1,33 @@
+{
+  "name": "twistcard-v2",
+  "private": true,
+  "version": "2.0.0-alpha",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 3100 --open",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --port 3100 --open",
+    "start": "node server.mjs"
+  },
+  "dependencies": {
+    "clsx": "^2.1.1",
+    "framer-motion": "15.0.1",
+    "lucide-react": "1.87.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "^22.20.7",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "tailwindcss": "4.3.5",
+    "typescript": "~5.9.0",
+    "vite": "8.4.1",
+    "vite-plugin-singlefile": "2.3.4"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
