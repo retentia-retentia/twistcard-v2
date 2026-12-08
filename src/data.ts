@@ -10,8 +10,8 @@ export const user = {
 
 export const card = {
   product: 'Twist Zenith',
-  numberMasked: '7100 •••• •••• 2048',
-  numberFull: '7100 2468 1357 2048',
+  numberMasked: '714 •••• ••• 2048',
+  numberFull: '714 6156 712 2048',
   expiry: '12/28',
   holder: 'Alex Tremblay',
   purchaseRate: 19.95,

@@ -1,7 +1,7 @@
 import { ArrowRight, Copy, Eye, EyeOff, Gift, KeyRound, Lock } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { money, useApp, useT } from '../app-state'
-import { card, contact, currentTwistCode } from '../data'
+import { card, contact, currentTwistCode, user } from '../data'
 import { TwistCard } from '../components/TwistCard'
 import { TwistCodeFlow } from '../components/TwistCodeFlow'
 import { Badge, InfoPop, Modal, PageHeader } from '../components/ui'
@@ -25,10 +25,11 @@ export function CardPage() {
 
   return (
     <div>
-      <PageHeader eyebrow={card.product} title={t('Tout sur votre carte TWIST', 'Everything about your TWIST card')} />
+      <PageHeader eyebrow={card.product} title={user.firstName ? t(`Tout sur votre carte TWIST, ${user.firstName}!`, `Everything about your TWIST card, ${user.firstName}!`) : t('Tout sur votre carte TWIST', 'Everything about your TWIST card')} />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <section className="surface flex flex-col justify-center p-5 sm:p-8">
           <TwistCard revealed={reveal} twistCode={unlocked ? currentTwistCode() : null} className="mx-auto max-w-[440px]" />
+          <p className="mt-2 text-center text-lg font-bold">{card.product}</p>
           <div className="mt-6 grid grid-cols-2 gap-3">
             <button className="btn-ghost" onClick={() => unlocked ? setReveal(r => !r) : setVerify(true)}>
               {reveal ? <EyeOff size={18} /> : <Eye size={18} />}{reveal ? t('Masquer le numéro', 'Hide number') : t('Afficher le numéro', 'Show number')}
@@ -46,8 +47,8 @@ export function CardPage() {
               {!unlocked && <IconBtn label={t('Déverrouiller', 'Unlock')} onClick={() => setVerify(true)}><Lock size={16} /></IconBtn>}
             </Row>
             <Row label={t('Expiration', 'Expiry')}><span className="font-mono">{card.expiry}</span></Row>
-            <Row label={t('Nom sur la carte', 'Name on card')}>{card.holder}</Row>
-            <Row label={t('Produit', 'Product')}>{card.product}</Row>
+            <Row label={t('Nom relié à la carte', 'Name on card')}>{card.holder}</Row>
+            <Row label={t('Limite autorisée', 'Credit limit')}><span className="tabular-nums">{money(card.limit, lang)}</span></Row>
           </dl>
 
           <h3 className="mt-8 mb-3 font-bold">{t('Taux d’intérêt', 'Interest rates')}</h3>
@@ -62,7 +63,7 @@ export function CardPage() {
         <div>
           <div className="flex items-center gap-1">
             <h2 className="h2">{t('Crédit disponible', 'Available credit')}</h2>
-            <InfoPop>{t('Le solde et la limite affichés sont mis à jour chaque jour, mais les paiements et transactions peuvent prendre jusqu’à 72 h ouvrables à être traités. L’information peut donc être temporairement inexacte.', 'Balance and limit are updated daily, but payments and transactions can take up to 72 business hours to process, so the figures may be temporarily inaccurate.')}</InfoPop>
+            <InfoPop>{t('Le crédit affiché peut différer du crédit réellement disponible : les paiements et transactions peuvent prendre jusqu’à 72 h ouvrables à être traités.', 'Balance and limit are updated daily, but payments and transactions can take up to 72 business hours to process, so the figures may be temporarily inaccurate.')}</InfoPop>
           </div>
           <p className="mt-1 text-4xl font-extrabold tabular-nums tracking-tight">{money(card.available, lang)}</p>
           <div className="mt-4 h-3 overflow-hidden rounded-full bg-plum-900/8 dark:bg-white/10" role="meter" aria-valuemin={0} aria-valuemax={card.limit} aria-valuenow={card.available} aria-label={t('Crédit disponible', 'Available credit')}>

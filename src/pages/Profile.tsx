@@ -1,7 +1,7 @@
 import { Apple, Bell, Check, Copy, Download, Eye, EyeOff, Lock, Monitor, QrCode, Smartphone } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useApp, useT, type Route } from '../app-state'
-import { contact, user } from '../data'
+import { api, contact, session, user } from '../data'
 import { CodeInput, PageHeader, Toggle } from '../components/ui'
 
 export function Profile() {
@@ -83,19 +83,31 @@ function SecurityTab() {
   const [twofa, setTwofa] = useState<'off' | 'setup' | 'on'>('off')
   const s = strength(nw)
   const labels = [t('Très faible', 'Very weak'), t('Faible', 'Weak'), t('Moyen', 'Fair'), t('Bon', 'Good'), t('Excellent', 'Strong')]
-  const canSave = cur && nw.length >= 8 && nw === cf
+  const real = session.real
+  const hasPw = !real || Boolean((user as { hasPassword?: boolean }).hasPassword)
+  const min = real ? 10 : 8
+  const canSave = (hasPw ? cur : true) && nw.length >= min && nw === cf
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!canSave) return
+    if (!real) { showToast(t('Mot de passe mis à jour (démo)', 'Password updated (demo)')); setCur(''); setNw(''); setCf(''); return }
+    const r = await api('/api/me/password', { password: nw, current: cur })
+    if (r.ok) { (user as { hasPassword?: boolean }).hasPassword = true; showToast(t('Mot de passe enregistré', 'Password saved')); setCur(''); setNw(''); setCf(''); return }
+    showToast(r.status === 401 ? t('Mot de passe actuel incorrect', 'Current password is incorrect') : r.status === 429 ? t('Trop d’essais, réessayez plus tard', 'Too many attempts, try later') : t('Enregistrement impossible', 'Could not save'))
+  }
   const secret = 'TWST 7Q2K M4XP R8NB'
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <section className="surface p-6 sm:p-8">
-        <h2 className="h2">{t('Changer le mot de passe', 'Change password')}</h2>
-        <form className="mt-6 grid gap-4" onSubmit={e => { e.preventDefault(); if (canSave) { showToast(t('Mot de passe mis à jour (démo)', 'Password updated (demo)')); setCur(''); setNw(''); setCf('') } }}>
-          <div><label htmlFor="cur" className="label">{t('Mot de passe actuel', 'Current password')}</label><input id="cur" type="password" autoComplete="current-password" className="input" value={cur} onChange={e => setCur(e.target.value)} /></div>
+        <h2 className="h2">{hasPw ? t('Changer le mot de passe', 'Change password') : t('Créer mon mot de passe', 'Create my password')}</h2>
+        {!hasPw && <p className="mt-1 text-sm muted">{t('Vous vous connectez aujourd’hui par code SMS. Créez un mot de passe pour vous connecter avec votre courriel.', 'You currently sign in with a text code. Create a password to sign in with your email.')}</p>}
+        <form className="mt-6 grid gap-4" onSubmit={save}>
+          {hasPw && <div><label htmlFor="cur" className="label">{t('Mot de passe actuel', 'Current password')}</label><input id="cur" type="password" autoComplete="current-password" className="input" value={cur} onChange={e => setCur(e.target.value)} /></div>}
           <div>
             <label htmlFor="nw" className="label">{t('Nouveau mot de passe', 'New password')}</label>
             <div className="relative"><input id="nw" type={show ? 'text' : 'password'} autoComplete="new-password" className="input pr-12" value={nw} onChange={e => setNw(e.target.value)} />
               <button type="button" onClick={() => setShow(v => !v)} aria-label={show ? t('Masquer', 'Hide') : t('Afficher', 'Show')} className="absolute top-1/2 right-2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-xl muted">{show ? <EyeOff size={18} /> : <Eye size={18} />}</button></div>
-            {nw && <div className="mt-2"><div className="grid grid-cols-4 gap-1">{[0, 1, 2, 3].map(i => <span key={i} className={`h-1.5 rounded-full ${i < s ? ['bg-twist-magenta', 'bg-twist-orange', 'bg-yellow-400', 'bg-emerald-500'][s - 1] : 'bg-plum-900/10 dark:bg-white/10'}`} />)}</div><p className="mt-1 text-xs muted">{labels[s]} · {t('8 caractères minimum', '8 characters minimum')}</p></div>}
+            {nw && <div className="mt-2"><div className="grid grid-cols-4 gap-1">{[0, 1, 2, 3].map(i => <span key={i} className={`h-1.5 rounded-full ${i < s ? ['bg-twist-magenta', 'bg-twist-orange', 'bg-yellow-400', 'bg-emerald-500'][s - 1] : 'bg-plum-900/10 dark:bg-white/10'}`} />)}</div><p className="mt-1 text-xs muted">{labels[s]} · {t(`${min} caractères minimum`, `${min} characters minimum`)}</p></div>}
           </div>
           <div><label htmlFor="cf" className="label">{t('Confirmer le mot de passe', 'Confirm password')}</label><input id="cf" type="password" autoComplete="new-password" className="input" value={cf} onChange={e => setCf(e.target.value)} />
             {cf && cf !== nw && <p className="mt-1 text-xs font-semibold text-twist-magenta">{t('Les mots de passe ne correspondent pas.', 'Passwords don’t match.')}</p>}</div>

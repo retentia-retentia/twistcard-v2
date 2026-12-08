@@ -7,7 +7,9 @@
 //             OTP_URL (défaut https://twilio-otp-server.onrender.com),
 //             ALLOWED_PHONES (optionnel : 10 chiffres séparés par des virgules ; si présent, seuls ces numéros peuvent se connecter)
 import pg from 'pg';
-import { randomBytes, createHash } from 'node:crypto';
+import { randomBytes, createHash, scrypt as _scrypt, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
+const scrypt = promisify(_scrypt);
 
 const STATUS_URL = (process.env.STATUS_URL || 'https://twist-status-server.onrender.com').replace(/\/$/, '');
 const OTP_URL = (process.env.OTP_URL || 'https://twilio-otp-server.onrender.com').replace(/\/$/, '');
@@ -59,6 +61,9 @@ export async function migrate() {
       created_at  timestamptz not null default now(),
       expires_at  timestamptz not null
     );
+    alter table clients add column if not exists password_hash text;
+    alter table clients add column if not exists password_set_at timestamptz;
+    create index if not exists clients_email_idx on clients(lower(email));
     create table if not exists audit (
       id         bigserial primary key,
       at         timestamptz not null default now(),
@@ -75,7 +80,8 @@ const sha = (s) => createHash('sha256').update(s).digest('hex');
 const num = (v) => { const n = Number(String(v ?? '').replace(/[^0-9.-]/g, '')); return Number.isFinite(n) ? n : null; };
 export const cardNumberFromLoan = (loanId) => {
   const d = String(loanId || '').replace(/\D/g, '');
-  return d.length >= 6 ? `71461567${d.slice(-6)}` : null;
+  // Même règle que le portail actuel : 71461567 + {{LoanID}} (champ ActiveCampaign 80 = loan_id)
+  return d ? `71461567${d}` : null;
 };
 
 function json(res, status, body, headers = {}) {
@@ -156,6 +162,47 @@ async function syncByPhone(l10) {
   return clientId;
 }
 
+/* ---------- mots de passe (scrypt) ---------- */
+async function hashPassword(pw) {
+  const salt = randomBytes(16);
+  const key = await scrypt(pw, salt, 64, { N: 16384, r: 8, p: 1 });
+  return `scrypt$${salt.toString('base64')}$${key.toString('base64')}`;
+}
+async function checkPassword(pw, stored) {
+  const [alg, s, k] = String(stored || '').split('$');
+  if (alg !== 'scrypt' || !s || !k) return false;
+  const key = await scrypt(pw, Buffer.from(s, 'base64'), 64, { N: 16384, r: 8, p: 1 });
+  const ref = Buffer.from(k, 'base64');
+  return ref.length === key.length && timingSafeEqual(ref, key);
+}
+const DUMMY_HASH = 'scrypt$AAAAAAAAAAAAAAAAAAAAAA==$' + Buffer.alloc(64).toString('base64');
+
+/** Trouve le client par courriel : d'abord dans la BD, sinon au status server (puis copie dans la BD). */
+async function clientByEmail(email) {
+  const e = String(email || '').trim().toLowerCase();
+  if (!/^\S+@\S+\.\S+$/.test(e)) return null;
+  let row = (await pool.query('select id, phone_last10, password_hash from clients where lower(email)=$1 order by updated_at desc limit 1', [e])).rows[0];
+  if (row) return row;
+  const { status, body } = await statusGet(`/lookup/by-email?email=${encodeURIComponent(e)}`);
+  if (status !== 200 || !body.success) return null;
+  const phone = body.items?.flatMap(i => i.phones || [])[0];
+  if (!phone) return null;
+  const id = await syncByPhone(last10(phone));
+  if (!id) return null;
+  row = (await pool.query('select id, phone_last10, password_hash from clients where id=$1', [id])).rows[0];
+  return row || null;
+}
+async function sendSms(l10) {
+  const r = await fetch(`${OTP_URL}/send-otp`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: l10 }), signal: AbortSignal.timeout(20_000) });
+  const j = await r.json().catch(() => ({}));
+  return Boolean(j.success);
+}
+async function checkSms(l10, code) {
+  const r = await fetch(`${OTP_URL}/verify-otp`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: l10, code }), signal: AbortSignal.timeout(20_000) });
+  const j = await r.json().catch(() => ({}));
+  return j.success ? { ok: true, middle4: j.middle4 } : { ok: false };
+}
+
 /* ---------- sessions ---------- */
 async function sessionClient(req) {
   const tok = cookie(req, 'tw_s');
@@ -186,11 +233,13 @@ async function me(clientId) {
     user: {
       firstName: c.first_name || '', lastName: c.last_name || '', email: c.email || '',
       phoneMasked: `(•••) •••-${c.phone_last10.slice(-4)}`, phoneLast4: c.phone_last10.slice(-4),
+      hasPassword: Boolean(c.password_hash),
     },
     card: l ? {
       product: l.product_description || 'TWIST',
-      numberMasked: n ? `${n.slice(0, 4)} •••• •••• ${n.slice(-4)}` : '',
-      numberFull: n ? n.replace(/(\d{4})(?=\d)/g, '$1 ') : '',
+      // groupes 3-4-3-4 comme sur les cartes officielles (14 chiffres)
+      numberMasked: n ? (n.length === 14 ? `${n.slice(0, 3)} •••• ••• ${n.slice(-4)}` : `${n.slice(0, 4)} •••• ${n.slice(-4)}`) : '',
+      numberFull: n ? (n.length === 14 ? `${n.slice(0, 3)} ${n.slice(3, 7)} ${n.slice(7, 10)} ${n.slice(10)}` : n.replace(/(\d{4})(?=\d)/g, '$1 ')) : '',
       expiry: expiryMMYY(l.contract_expiration),
       holder: [c.first_name, c.last_name].filter(Boolean).join(' '),
       limit: Number(l.credit_limit ?? 0),
@@ -256,6 +305,61 @@ export async function handleApi(req, res, url, ip) {
       if (!clientId) return json(res, 404, { error: 'no_client' });
       audit(clientId, 'login');
       return json(res, 200, await me(clientId), { 'Set-Cookie': await newSession(clientId) });
+    }
+
+
+    /* --- Connexion par courriel : mot de passe si le client en a un, sinon code SMS au cellulaire du dossier --- */
+    if (req.method === 'POST' && p === '/api/auth/start') {
+      const body = await readBody(req);
+      const email = String(body.email || '').trim().toLowerCase();
+      if (limited(`start:ip:${ip}`, 20, 3600_000) || limited(`start:em:${email}`, 6, 600_000)) return json(res, 429, { error: 'rate' });
+      const c = await clientByEmail(email);
+      if (c && ALLOWED.length && !ALLOWED.includes(c.phone_last10)) return json(res, 200, { method: 'sms', phoneLast4: null });
+      if (c?.password_hash && !body.forceSms) return json(res, 200, { method: 'password' });
+      if (!c) return json(res, 200, { method: 'sms', phoneLast4: null }); // réponse neutre : on ne révèle pas qui est client
+      if (limited(`send:ph:${c.phone_last10}`, 3, 600_000)) return json(res, 429, { error: 'rate' });
+      if (!(await sendSms(c.phone_last10))) return json(res, 502, { error: 'sms' });
+      return json(res, 200, { method: 'sms', phoneLast4: c.phone_last10.slice(-4) });
+    }
+
+    if (req.method === 'POST' && p === '/api/auth/password') {
+      const body = await readBody(req);
+      const email = String(body.email || '').trim().toLowerCase();
+      if (limited(`pw:em:${email}`, 6, 900_000) || limited(`pw:ip:${ip}`, 30, 3600_000)) return json(res, 429, { error: 'rate' });
+      const c = (await pool.query('select id, phone_last10, password_hash from clients where lower(email)=$1 and password_hash is not null order by updated_at desc limit 1', [email])).rows[0];
+      const ok = await checkPassword(String(body.password || ''), c?.password_hash || DUMMY_HASH);
+      if (!c || !ok || (ALLOWED.length && !ALLOWED.includes(c.phone_last10))) { audit(c?.id ?? null, 'password_fail'); return json(res, 401, { error: 'credentials' }); }
+      await syncByPhone(c.phone_last10).catch(() => {});
+      audit(c.id, 'login_password');
+      return json(res, 200, await me(c.id), { 'Set-Cookie': await newSession(c.id) });
+    }
+
+    if (req.method === 'POST' && p === '/api/auth/email-code') {
+      const body = await readBody(req);
+      const email = String(body.email || '').trim().toLowerCase();
+      const code = String(body.code || '').replace(/\D/g, '');
+      const c = (await pool.query('select id, phone_last10 from clients where lower(email)=$1 order by updated_at desc limit 1', [email])).rows[0];
+      if (!c || code.length < 4) return json(res, 401, { error: 'code' });
+      if (limited(`verify:ph:${c.phone_last10}`, 5, 600_000) || limited(`verify:ip:${ip}`, 20, 3600_000)) return json(res, 429, { error: 'rate' });
+      if (!(await checkSms(c.phone_last10, code)).ok) return json(res, 401, { error: 'code' });
+      await syncByPhone(c.phone_last10).catch(() => {});
+      audit(c.id, 'login_sms');
+      return json(res, 200, await me(c.id), { 'Set-Cookie': await newSession(c.id) });
+    }
+
+    /* --- Créer ou changer son mot de passe (client connecté) --- */
+    if (req.method === 'POST' && p === '/api/me/password') {
+      const cid = await sessionClient(req);
+      if (!cid) return json(res, 401, { error: 'auth' });
+      const body = await readBody(req);
+      const pw = String(body.password || '');
+      if (pw.length < 10 || pw.length > 200) return json(res, 400, { error: 'weak' });
+      if (limited(`pwset:${cid}`, 5, 900_000)) return json(res, 429, { error: 'rate' });
+      const cur = (await pool.query('select password_hash from clients where id=$1', [cid])).rows[0]?.password_hash;
+      if (cur && !(await checkPassword(String(body.current || ''), cur))) return json(res, 401, { error: 'current' });
+      await pool.query('update clients set password_hash=$1, password_set_at=now() where id=$2', [await hashPassword(pw), cid]);
+      audit(cid, 'password_set');
+      return json(res, 200, { ok: true });
     }
 
     if (req.method === 'GET' && p === '/api/me') {
