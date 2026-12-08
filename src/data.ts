@@ -20,7 +20,36 @@ export const card = {
   advancePromo: 14.95,
   limit: 1250,
   available: 860.4,
+  balance: 389.6,
+  processing: 0,
   demoTwistCode: '482 917',
+}
+
+/** Mode réel : vrai quand l'aperçu est branché sur l'API (BD + status server). */
+export const session = { live: false, real: false, twistCode: '' }
+
+type Me = { user: Partial<typeof user>; card: Partial<typeof card> | null }
+/** Remplace les données de démo par celles du client connecté. */
+/** Code affiché sur la carte et dans le parcours TWIST CODE. */
+export const currentTwistCode = () => (session.real ? session.twistCode : card.demoTwistCode.replace(' ', ''))
+
+export function hydrate(me: Me) {
+  Object.assign(user, me.user)
+  if (me.card) Object.assign(card, me.card)
+  session.real = true
+  card.demoTwistCode = ''
+}
+
+export async function api<T = any>(path: string, body?: unknown): Promise<{ ok: boolean; status: number; data: T }> {
+  const r = await fetch(path, {
+    method: body === undefined ? 'GET' : 'POST',
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    credentials: 'same-origin',
+  }).catch(() => null)
+  if (!r) return { ok: false, status: 0, data: {} as T }
+  const data = await r.json().catch(() => ({}))
+  return { ok: r.ok, status: r.status, data }
 }
 
 export const contact = {

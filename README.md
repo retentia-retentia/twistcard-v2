@@ -61,3 +61,13 @@ Les données démo sont dans `src/data.ts` : c'est là que l'API TWIST réelle s
 - Start : `npm start` (lance `server.mjs`, qui sert `dist/` derrière un mot de passe)
 - Variables : `PREVIEW_PASSWORD` (obligatoire, 12 caractères min.), `PREVIEW_USER` (défaut `twist`)
 - `/healthz` reste ouvert pour la vérification de Render ; tout le reste demande le mot de passe.
+
+## Mode réel (API)
+
+Quand `DATABASE_URL` et `STATUS_GET_KEY` sont définis, `server.mjs` active `/api/*` (fichier `api.mjs`) :
+
+- Connexion par cellulaire + code SMS (via le serveur OTP existant), session de 30 jours en cookie.
+- Fiche client et carte copiées dans Postgres depuis le twist-status-server, **en lecture seule**, rafraîchies toutes les 5 minutes.
+- TWIST CODE : nouveau SMS, puis les 4 chiffres du milieu pendant 60 s.
+- Variables optionnelles : `ALLOWED_PHONES` (numéros à 10 chiffres autorisés, séparés par des virgules), `STATUS_URL`, `OTP_URL`.
+- Sans ces variables (ou dans l'aperçu Claude), l'app reste en mode démo.

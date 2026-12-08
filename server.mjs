@@ -1,12 +1,14 @@
 // Serveur d'aperçu privé TWIST Card v2.
 // Sert le dossier dist/ derrière un mot de passe (authentification HTTP Basic).
 // Variables d'environnement : PREVIEW_PASSWORD (obligatoire), PREVIEW_USER (défaut "twist"), PORT.
+// Les routes /api/* sont dans api.mjs (BD + lecture du status server).
 // Aucune dépendance : node server.mjs
 import { createServer } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { timingSafeEqual, createHash } from 'node:crypto';
 import { join, normalize, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { handleApi, migrate, apiEnabled } from './api.mjs';
 
 const ROOT = join(fileURLToPath(new URL('.', import.meta.url)), 'dist');
 const PORT = Number(process.env.PORT) || 3100;
@@ -77,6 +79,8 @@ createServer(async (req, res) => {
   }
   fails.delete(ip);
 
+  if (url.pathname.startsWith('/api/')) return handleApi(req, res, url, ip);
+
   if (req.method !== 'GET' && req.method !== 'HEAD') { res.statusCode = 405; res.end(); return; }
 
   let path = normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, '');
@@ -95,4 +99,6 @@ createServer(async (req, res) => {
   } catch {
     res.statusCode = 404; res.end('Introuvable');
   }
-}).listen(PORT, () => console.log(`Aperçu TWIST v2 sur le port ${PORT}`));
+}).listen(PORT, () => console.log(`Aperçu TWIST v2 sur le port ${PORT} (API ${apiEnabled ? 'active' : 'désactivée : DATABASE_URL ou STATUS_GET_KEY manquant'})`));
+
+migrate().then(() => apiEnabled && console.log('Schéma BD à jour')).catch(e => console.error('Migration BD échouée :', e.message));

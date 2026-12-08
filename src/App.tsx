@@ -9,7 +9,8 @@ import { Rewards } from './pages/Rewards'
 import { BalanceTransfer, CashAdvance, Documents, Support } from './pages/Services'
 
 function Router() {
-  const { authed, route } = useApp()
+  const { authed, ready, route } = useApp()
+  if (!ready) return <div className="grid min-h-dvh place-items-center"><span className="h-8 w-8 animate-spin rounded-full border-2 border-twist-orange border-t-transparent" /></div>
   if (!authed) return <Login />
   const page = (() => {
     switch (route) {

@@ -1,3 +1,4 @@
+import { api, hydrate, session } from './data'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 
 export type Lang = 'fr' | 'en'
@@ -24,7 +25,8 @@ function routeFromHash(): Route {
 type Ctx = {
   lang: Lang; setLang: (l: Lang) => void
   theme: Theme; setTheme: (t: Theme) => void
-  authed: boolean; signIn: (remember: boolean) => void; signOut: () => void
+  authed: boolean; ready: boolean; live: boolean
+  signIn: (remember: boolean) => void; signInReal: (me: any) => void; signOut: () => void
   route: Route; go: (r: Route) => void
   twistCodeUnlockedUntil: number; unlockTwistCode: () => void
   toast: string | null; showToast: (m: string) => void
@@ -36,6 +38,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeS] = useState<Theme>(() => read('tw.theme', 'system'))
   const [authed, setAuthed] = useState<boolean>(() => read('tw.auth', false) || (() => { try { return sessionStorage.getItem('tw.auth') === '1' } catch { return false } })())
   const [route, setRoute] = useState<Route>(routeFromHash)
+  const [ready, setReady] = useState(false)
+  const [live, setLive] = useState(false)
+
+  // Mode réel : si l'API répond, on reprend la session du client (cookie) ; sinon on reste en démo.
+  useEffect(() => {
+    (async () => {
+      const cfg = await api<{ live: boolean }>('/api/config')
+      if (cfg.ok && cfg.data.live) {
+        session.live = true; setLive(true)
+        const me = await api('/api/me')
+        if (me.ok) { hydrate(me.data); setAuthed(true) }
+        else if (!read('tw.demo', false)) setAuthed(false)
+      }
+      setReady(true)
+    })()
+  }, [])
   const [twistCodeUnlockedUntil, setUnlock] = useState(0)
   const [toast, setToast] = useState<string | null>(null)
 
@@ -63,20 +81,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const setTheme = useCallback((t: Theme) => { setThemeS(t); write('tw.theme', t) }, [])
   const signIn = useCallback((remember: boolean) => {
     setAuthed(true)
+    if (session.live) write('tw.demo', true)
     if (remember) write('tw.auth', true)
     try { sessionStorage.setItem('tw.auth', '1') } catch { /* */ }
   }, [])
+  const signInReal = useCallback((me: any) => {
+    hydrate(me); write('tw.demo', false); setAuthed(true)
+  }, [])
   const signOut = useCallback(() => {
-    setAuthed(false); write('tw.auth', false)
+    write('tw.auth', false); write('tw.demo', false)
     try { sessionStorage.removeItem('tw.auth') } catch { /* */ }
+    if (session.real) { api('/api/auth/logout', {}).finally(() => { location.hash = ''; location.reload() }); return }
+    setAuthed(false)
     location.hash = ''
   }, [])
   const go = useCallback((r: Route) => { location.hash = r }, [])
   const unlockTwistCode = useCallback(() => setUnlock(Date.now() + 60_000), [])
   const showToast = useCallback((m: string) => { setToast(m); setTimeout(() => setToast(null), 2600) }, [])
 
-  const value = useMemo(() => ({ lang, setLang, theme, setTheme, authed, signIn, signOut, route, go, twistCodeUnlockedUntil, unlockTwistCode, toast, showToast }),
-    [lang, setLang, theme, setTheme, authed, signIn, signOut, route, go, twistCodeUnlockedUntil, unlockTwistCode, toast, showToast])
+  const value = useMemo(() => ({ lang, setLang, theme, setTheme, authed, ready, live, signIn, signInReal, signOut, route, go, twistCodeUnlockedUntil, unlockTwistCode, toast, showToast }),
+    [lang, setLang, theme, setTheme, authed, ready, live, signIn, signInReal, signOut, route, go, twistCodeUnlockedUntil, unlockTwistCode, toast, showToast])
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>
 }
 

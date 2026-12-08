@@ -2,14 +2,14 @@ import { motion } from 'framer-motion'
 import { Eye, EyeOff, Languages, ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 import { useApp, useT } from '../app-state'
-import { contact } from '../data'
+import { api, contact } from '../data'
 import { Logo } from '../components/Logo'
 import { TwistCard } from '../components/TwistCard'
-import { Modal, Toggle } from '../components/ui'
+import { CodeInput, Modal, Toggle } from '../components/ui'
 
 export function Login() {
   const t = useT()
-  const { signIn, lang, setLang } = useApp()
+  const { signIn, lang, setLang, live } = useApp()
   const [show, setShow] = useState(false)
   const [remember, setRemember] = useState(true)
   const [loading, setLoading] = useState(false)
@@ -50,7 +50,8 @@ export function Login() {
         <div className="mx-auto my-auto w-full max-w-sm py-10">
           <div className="mb-8 lg:hidden"><TwistCard interactive={false} className="mx-auto max-w-[300px]" /></div>
           <h2 className="text-3xl font-extrabold tracking-tight">{t('Bon retour!', 'Welcome back!')}</h2>
-          <p className="mt-2 muted">{t('Connectez-vous à votre espace TWIST.', 'Sign in to your TWIST account.')}</p>
+          <p className="mt-2 muted">{live ? t('Entrez le numéro de cellulaire relié à votre carte. Nous vous enverrons un code par SMS.', 'Enter the mobile number linked to your card. We will text you a code.') : t('Connectez-vous à votre espace TWIST.', 'Sign in to your TWIST account.')}</p>
+          {live ? <PhoneLogin /> : (
           <form className="mt-8 grid gap-4" onSubmit={submit} noValidate>
             <div>
               <label htmlFor="email" className="label">{t('Courriel', 'Email')}</label>
@@ -72,6 +73,7 @@ export function Login() {
             <button type="button" className="btn-ghost w-full" onClick={() => { signIn(false); location.hash = 'accueil' }}>{t('Explorer la démo sans compte', 'Explore the demo without an account')}</button>
             <p className="text-center text-xs muted">{t('Aperçu avec données de démonstration : rien n’est envoyé.', 'Preview with demo data: nothing is sent.')}</p>
           </form>
+          )}
           <p className="mt-10 flex items-center justify-center gap-2 text-xs muted"><ShieldCheck size={14} />{t('Connexion chiffrée. Nous ne vous demanderons jamais votre mot de passe par téléphone.', 'Encrypted sign-in. We will never ask for your password by phone.')}</p>
           <p className="mt-3 text-center text-sm"><button className="font-semibold underline" onClick={() => setHelp(true)}>{t('Besoin d’aide pour vous connecter?', 'Having trouble signing in?')}</button></p>
         </div>
@@ -85,6 +87,64 @@ export function Login() {
           <a className="text-center font-semibold underline" href={contact.faq} target="_blank" rel="noreferrer">{t('Consulter la FAQ', 'Read the FAQ')}</a>
         </div>
       </Modal>
+    </div>
+  )
+}
+
+/** Connexion réelle : numéro de cellulaire puis code SMS (serveur OTP existant). */
+function PhoneLogin() {
+  const t = useT()
+  const { signInReal, signIn } = useApp()
+  const [phone, setPhone] = useState('')
+  const [step, setStep] = useState<'phone' | 'code' | 'checking'>('phone')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const digits = phone.replace(/\D/g, '').slice(-10)
+
+  const send = async (e?: React.FormEvent) => {
+    e?.preventDefault()
+    if (digits.length !== 10) return setErr(t('Entrez un numéro à 10 chiffres.', 'Enter a 10-digit number.'))
+    setErr(''); setBusy(true)
+    const r = await api('/api/auth/send', { phone: digits })
+    setBusy(false)
+    if (r.status === 429) return setErr(t('Trop d’essais. Réessayez dans quelques minutes.', 'Too many attempts. Try again in a few minutes.'))
+    if (!r.ok) return setErr(t('Envoi impossible pour le moment. Réessayez.', 'Could not send right now. Try again.'))
+    setStep('code')
+  }
+  const verify = async (code: string) => {
+    setStep('checking'); setErr('')
+    const r = await api('/api/auth/verify', { phone: digits, code })
+    if (r.ok) { location.hash = 'accueil'; signInReal(r.data); return }
+    setStep('code')
+    setErr(r.status === 429 ? t('Trop d’essais. Réessayez dans quelques minutes.', 'Too many attempts. Try again in a few minutes.')
+      : r.status === 404 ? t('Aucune carte trouvée pour ce numéro.', 'No card found for this number.')
+      : t('Code invalide. Vérifiez le SMS et réessayez.', 'Invalid code. Check the text and try again.'))
+  }
+
+  if (step === 'phone') return (
+    <form className="mt-8 grid gap-4" onSubmit={send} noValidate>
+      <div>
+        <label htmlFor="phone" className="label">{t('Cellulaire', 'Mobile')}</label>
+        <input id="phone" type="tel" inputMode="tel" autoComplete="tel-national" className="input" value={phone} onChange={e => setPhone(e.target.value)} placeholder="(514) 555-1234" />
+      </div>
+      {err && <p role="alert" className="text-sm font-semibold text-twist-magenta">{err}</p>}
+      <button className="btn-primary mt-2 w-full" disabled={busy}>{busy ? <span className="h-5 w-5 animate-spin rounded-full border-2 border-plum-950 border-t-transparent" /> : t('Recevoir un code', 'Get a code')}</button>
+      <button type="button" className="btn-ghost w-full" onClick={() => { signIn(false); location.hash = 'accueil' }}>{t('Explorer la démo sans compte', 'Explore the demo without an account')}</button>
+      <p className="text-center text-xs muted">{t('Si ce numéro est relié à une carte TWIST, vous recevrez un code.', 'If this number is linked to a TWIST card, you will get a code.')}</p>
+    </form>
+  )
+  return (
+    <div className="mt-8 text-center">
+      <p className="mb-1 font-semibold">{t('Entrez le code à 6 chiffres', 'Enter the 6-digit code')}</p>
+      <p className="mb-5 text-sm muted">{t(`Envoyé par SMS au •••${digits.slice(-4)}`, `Texted to •••${digits.slice(-4)}`)}</p>
+      <CodeInput key={err} onComplete={verify} disabled={step === 'checking'} />
+      {err && <p role="alert" className="mt-4 text-sm font-semibold text-twist-magenta">{err}</p>}
+      <div className="mt-5 flex justify-center gap-4 text-sm font-semibold">
+        {step === 'checking'
+          ? <span className="inline-flex items-center gap-2"><span className="h-4 w-4 animate-spin rounded-full border-2 border-twist-orange border-t-transparent" />{t('Vérification…', 'Verifying…')}</span>
+          : <><button className="text-plum-600 dark:text-plum-200" onClick={() => send()}>{t('Renvoyer le code', 'Resend code')}</button>
+             <button className="muted" onClick={() => { setStep('phone'); setErr('') }}>{t('Changer de numéro', 'Change number')}</button></>}
+      </div>
     </div>
   )
 }

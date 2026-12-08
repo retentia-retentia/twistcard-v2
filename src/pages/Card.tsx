@@ -1,7 +1,7 @@
 import { ArrowRight, Copy, Eye, EyeOff, Gift, KeyRound, Lock } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { money, useApp, useT } from '../app-state'
-import { card, contact } from '../data'
+import { card, contact, currentTwistCode } from '../data'
 import { TwistCard } from '../components/TwistCard'
 import { TwistCodeFlow } from '../components/TwistCodeFlow'
 import { Badge, InfoPop, Modal, PageHeader } from '../components/ui'
@@ -28,7 +28,7 @@ export function CardPage() {
       <PageHeader eyebrow={card.product} title={t('Tout sur votre carte TWIST', 'Everything about your TWIST card')} />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         <section className="surface flex flex-col justify-center p-5 sm:p-8">
-          <TwistCard revealed={reveal} twistCode={unlocked ? card.demoTwistCode.replace(' ', '') : null} className="mx-auto max-w-[440px]" />
+          <TwistCard revealed={reveal} twistCode={unlocked ? currentTwistCode() : null} className="mx-auto max-w-[440px]" />
           <div className="mt-6 grid grid-cols-2 gap-3">
             <button className="btn-ghost" onClick={() => unlocked ? setReveal(r => !r) : setVerify(true)}>
               {reveal ? <EyeOff size={18} /> : <Eye size={18} />}{reveal ? t('Masquer le numéro', 'Hide number') : t('Afficher le numéro', 'Show number')}
@@ -114,7 +114,7 @@ export function TwistCodePage() {
       <PageHeader eyebrow={card.product} title={t('Découvrez votre TWIST CODE', 'Get your TWIST CODE')} lead={t('Le code de sécurité de votre carte, protégé par une vérification SMS.', 'Your card’s security code, protected by SMS verification.')} />
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="surface p-5 sm:p-8">
-          <TwistCard twistCode={unlocked ? card.demoTwistCode.replace(' ', '') : null} className="mx-auto max-w-[440px]" />
+          <TwistCard twistCode={unlocked ? currentTwistCode() : null} className="mx-auto max-w-[440px]" />
           <a href="#carte" className="btn-ghost mt-6 w-full">{t('Voir les détails de ma carte', 'See my card details')}</a>
         </section>
         <section className="surface p-5 sm:p-8"><TwistCodeFlow /></section>
