@@ -1,6 +1,7 @@
 // Serveur d'aperçu privé TWIST Card v2.
-// Sert le dossier dist/ derrière un mot de passe (authentification HTTP Basic).
-// Variables d'environnement : PREVIEW_PASSWORD (obligatoire), PREVIEW_USER (défaut "twist"), PORT.
+// Sert le dossier dist/. Les clients se connectent dans l'app, les admins dans /#admin.
+// Fenêtre de mot de passe du navigateur (HTTP Basic) : seulement si PREVIEW_BASIC_AUTH=on
+// (avec PREVIEW_PASSWORD, 12 caractères min., et PREVIEW_USER, défaut "twist"). Variable : PORT.
 // Les routes /api/* sont dans api.mjs (BD + lecture du status server).
 // Aucune dépendance : node server.mjs
 import { createServer } from 'node:http';
@@ -16,8 +17,9 @@ const PORT = Number(process.env.PORT) || 3100;
 const USER = process.env.PREVIEW_USER || 'twist';
 const PASSWORD = process.env.PREVIEW_PASSWORD || '';
 
-if (PASSWORD.length < 12) {
-  console.error('PREVIEW_PASSWORD manquant ou trop court (12 caractères minimum). Arrêt.');
+const BASIC = String(process.env.PREVIEW_BASIC_AUTH || '').toLowerCase() === 'on';
+if (BASIC && PASSWORD.length < 12) {
+  console.error('PREVIEW_BASIC_AUTH=on mais PREVIEW_PASSWORD manquant ou trop court (12 caractères minimum). Arrêt.');
   process.exit(1);
 }
 
@@ -68,10 +70,13 @@ createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
 
   if (url.pathname === '/healthz') { res.end('ok'); return; }
+  // /admin mène à la connexion admin (l'app utilise des routes en #)
+  if (/^\/admin\/?$/.test(url.pathname)) { res.statusCode = 302; res.setHeader('Location', '/#admin'); res.end(); return; }
+  if (url.pathname === '/robots.txt') { res.setHeader('Content-Type', 'text/plain'); res.end('User-agent: *\nDisallow: /\n'); return; }
 
   const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
   if (blocked(ip)) { res.statusCode = 429; res.end('Trop d\'essais. Réessayez dans 15 minutes.'); return; }
-  if (!authorized(req)) {
+  if (BASIC && !authorized(req)) {
     if (req.headers.authorization) recordFail(ip);
     res.statusCode = 401;
     res.setHeader('WWW-Authenticate', 'Basic realm="TWIST v2 apercu", charset="UTF-8"');
