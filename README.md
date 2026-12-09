@@ -30,14 +30,7 @@ L'app s'ouvre sur http://localhost:3100. N'importe quel courriel et mot de passe
 
 ## Ouvrir les boutiques Twist Ecom depuis l'app
 
-Les liens des boutiques pointent vers http://<boutique>.localhost:3000. Lance d'abord le serveur des boutiques :
-
-```powershell
-cd C:\Users\info\Documents\GitHub\twist-commerce
-.\start.bat
-```
-
-Quand les boutiques seront en ligne, crée un fichier `.env` dans twistcard-v2 avec `VITE_SHOPS_HOST=ton-domaine.com` et relance `npm run dev`.
+Les liens pointent vers les boutiques en ligne (projet Vercel shophubgroup). Les adresses sont dans `src/data.ts` et dans `SHOP_HOSTS` (`pay.mjs`).
 
 ## Construire la version de production
 

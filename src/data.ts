@@ -95,28 +95,25 @@ export type Merchant = {
   products?: number
 }
 
-/** Adresse des boutiques Twist Ecom. En local : http://<boutique>.localhost:3000 (lancer start.bat dans twist-commerce). */
-const SHOPS_HOST = (import.meta.env.VITE_SHOPS_HOST as string | undefined) ?? 'localhost:3000'
-const shopUrl = (slug: string) => `http://${slug}.${SHOPS_HOST}`
+/** Les 6 boutiques en ligne (projet Vercel shophubgroup). Adresses à garder identiques à SHOP_HOSTS dans pay.mjs. */
 
-/** Les 6 boutiques Twist Ecom (projet twist-commerce / Shop Hub Group). */
 export const twistShops: Merchant[] = [
-  { id: 'taigagym', name: 'Taiga Gym', domain: `taigagym.${SHOPS_HOST}`, url: shopUrl('taigagym'), category: 'sport', payment: true, perks: false, logo: taigaLogo, products: 77, color: '#ffffff', ink: '#17191C',
+  { id: 'taigagym', name: 'Taiga Gym', domain: 'taigagym.vercel.app', url: 'https://taigagym.vercel.app', category: 'sport', payment: true, perks: false, logo: taigaLogo, products: 77, color: '#ffffff', ink: '#17191C',
     short: { fr: 'Plus fort que l’hiver. Équipement de gym pour la maison.', en: 'Stronger than winter. Home gym equipment.' },
     description: "Racks, bancs, poids et cardio pour ton garage ou ton sous-sol. Guide d'équipement (espace + objectif + budget) qui compose un ensemble prêt à ajouter au panier, et rabais par palier : −5 % dès 400 $, −10 % dès 800 $. Livraison gratuite partout au Canada." },
-  { id: 'minoumaison', name: 'Minou Maison', domain: `minoumaison.${SHOPS_HOST}`, url: shopUrl('minoumaison'), category: 'animaux', payment: true, perks: false, logo: minouLogo, products: 86, color: '#ffffff', ink: '#4A3228',
+  { id: 'minoumaison', name: 'Minou Maison', domain: 'minoumaison.vercel.app', url: 'https://minoumaison.vercel.app', category: 'animaux', payment: true, perks: false, logo: minouLogo, products: 86, color: '#ffffff', ink: '#4A3228',
     short: { fr: 'Ici, le chat est chez lui. Meubles pour chats.', en: 'Where the cat is home. Cat furniture.' },
     description: 'Des meubles pour chats aussi beaux que votre salon : arbres à chat, catios, meubles à litière. Livraison récurrente à −10 % et 2 griffoirs à −15 %. Livraison gratuite au Canada.' },
-  { id: 'bureaubrio', name: 'Bureau Brio', domain: `bureaubrio.${SHOPS_HOST}`, url: shopUrl('bureaubrio'), category: 'maison', payment: true, perks: false, logo: brioLogo, products: 68, color: '#ffffff', ink: '#1C1C1C',
+  { id: 'bureaubrio', name: 'Bureau Brio', domain: 'bureaubrio.vercel.app', url: 'https://bureaubrio.vercel.app', category: 'maison', payment: true, perks: false, logo: brioLogo, products: 68, color: '#ffffff', ink: '#1C1C1C',
     short: { fr: 'Travailler avec brio. Bureaux et chaises ergonomiques.', en: 'Work with brio. Desks and ergonomic chairs.' },
     description: "Bureaux assis-debout, chaises ergonomiques et rangements pensés pour les petits espaces. « Composer mon poste » : bureau + chaise + rangement = −10 %. Livraison gratuite au Canada." },
-  { id: 'gramme', name: 'Gramme', domain: `gramme.${SHOPS_HOST}`, url: shopUrl('gramme'), category: 'sante', payment: true, perks: false, logo: grammeLogo, color: '#ffffff', ink: '#111111',
+  { id: 'gramme', name: 'Gramme', domain: 'gramme-boutique.vercel.app', url: 'https://gramme-boutique.vercel.app', category: 'sante', payment: true, perks: false, logo: grammeLogo, color: '#ffffff', ink: '#111111',
     short: { fr: 'La nutrition sportive, au gramme près.', en: 'Sports nutrition, down to the gram.' },
     description: 'Protéines, créatine, hydratation et vitamines, avec l’étiquette complète sur chaque fiche, un quiz « Trouve ton supplément », des stacks à −10 % et le réachat programmé à −15 %. Catalogue de démonstration en attendant les produits des marques.' },
-  { id: 'cabriole', name: 'Cabriole', domain: `cabriole.${SHOPS_HOST}`, url: shopUrl('cabriole'), category: 'enfants', payment: true, perks: false, logo: cabrioleLogo, products: 98, color: '#ffffff', ink: '#24263A',
+  { id: 'cabriole', name: 'Cabriole', domain: 'cabriole-boutique.vercel.app', url: 'https://cabriole-boutique.vercel.app', category: 'enfants', payment: true, perks: false, logo: cabrioleLogo, products: 98, color: '#ffffff', ink: '#24263A',
     short: { fr: 'Ça roule, ça grimpe, ça grandit. Jeux et chambre d’enfant.', en: 'Ride it, climb it, grow with it. Kids’ play and bedroom.' },
     description: "Véhicules électriques, porteurs, balançoires et mobilier d'enfant, à magasiner par âge, avec un guide cadeaux. Livraison au Canada." },
-  { id: 'galerieetjardin', name: 'Galerie & Jardin', domain: `galerieetjardin.${SHOPS_HOST}`, url: shopUrl('galerieetjardin'), category: 'maison', payment: true, perks: false, logo: galerieLogo, products: 92, color: '#ffffff', ink: '#1F2A22',
+  { id: 'galerieetjardin', name: 'Galerie & Jardin', domain: 'galerieetjardin.vercel.app', url: 'https://galerieetjardin.vercel.app', category: 'maison', payment: true, perks: false, logo: galerieLogo, products: 92, color: '#ffffff', ink: '#1F2A22',
     short: { fr: 'Vivre dehors, quatre saisons. Galerie, parasols, serres.', en: 'Outdoor living, four seasons. Porch, umbrellas, greenhouses.' },
     description: 'Salons de galerie, parasols, serres et accessoires de jardin pour vivre dehors au Québec, quatre saisons, avec des calculateurs de taille de parasol et de serre.' },
 ]

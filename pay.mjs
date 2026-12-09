@@ -19,6 +19,16 @@ import { pool, json, readBody, audit, limited, sha, syncByPhone, sendSms, checkS
 const CHECKOUT_MIN = 30;
 export const RESERVING = ['pending_approval', 'approved'];
 
+/** Adresses en ligne des 6 boutiques : remplacent les anciennes adresses locales (localhost) déjà importées dans la base. */
+const SHOP_HOSTS = {
+  taigagym: 'taigagym.vercel.app',
+  minoumaison: 'minoumaison.vercel.app',
+  bureaubrio: 'bureaubrio.vercel.app',
+  gramme: 'gramme-boutique.vercel.app',
+  cabriole: 'cabriole-boutique.vercel.app',
+  galerieetjardin: 'galerieetjardin.vercel.app'
+};
+
 export async function migratePay() {
   await pool.query(`
     alter table merchants add column if not exists api_key_hash text;
@@ -57,6 +67,9 @@ export async function migratePay() {
     create index if not exists pay_tx_client_idx on pay_tx(client_id);
     create unique index if not exists merchants_key_idx on merchants(api_key_hash) where api_key_hash is not null;
   `);
+  for (const [id, host] of Object.entries(SHOP_HOSTS)) {
+    await pool.query(`update merchants set data = data || $2::jsonb where id=$1 and data->>'url' like '%localhost%'`, [id, JSON.stringify({ domain: host, url: `https://${host}` })]);
+  }
 }
 
 export async function reservedFor(loanId) {
