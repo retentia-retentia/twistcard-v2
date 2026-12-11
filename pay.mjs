@@ -19,6 +19,10 @@ import { pool, json, readBody, audit, limited, sha, syncByPhone, sendSms, checkS
 const CHECKOUT_MIN = 30;
 export const RESERVING = ['pending_approval', 'approved'];
 
+const SHOP_COLORS = {
+  taigagym: ['#17191C', '#FF5A1F'], minoumaison: ['#C8643B', '#FBF4EA'], bureaubrio: ['#2F5D8C', '#E8DCCB'],
+  gramme: ['#C6F135', '#111111'], cabriole: ['#FFD23F', '#24263A'], galerieetjardin: ['#2C4535', '#E8DCCB']
+};
 /** Adresses en ligne des 6 boutiques : remplacent les anciennes adresses locales (localhost) déjà importées dans la base. */
 const SHOP_HOSTS = {
   taigagym: 'taigagym.vercel.app',
@@ -67,9 +71,34 @@ export async function migratePay() {
     create index if not exists pay_tx_client_idx on pay_tx(client_id);
     create unique index if not exists merchants_key_idx on merchants(api_key_hash) where api_key_hash is not null;
   `);
+  // Pas d'image de logo dans le listing : couleurs de marque des 6 boutiques (seulement si encore sur fond blanc par défaut).
+  for (const [id, [color, ink]] of Object.entries(SHOP_COLORS)) {
+    await pool.query(`update merchants set data = (data - 'logo' - 'logoUrl') || $2::jsonb where id=$1 and lower(coalesce(data->>'color','#ffffff'))='#ffffff'`, [id, JSON.stringify({ color, ink })]);
+  }
+  await pool.query(`update merchants set data = data - 'logo' - 'logoUrl' where data ? 'logo' or data ? 'logoUrl'`);
   for (const [id, host] of Object.entries(SHOP_HOSTS)) {
     await pool.query(`update merchants set data = data || $2::jsonb where id=$1 and data->>'url' like '%localhost%'`, [id, JSON.stringify({ domain: host, url: `https://${host}` })]);
   }
+}
+
+/** Le fournisseur a appliqué l'achat : available_credit a baissé d'au moins le montant approuvé.
+ *  On passe alors la transaction approuvée à "settled", ce qui libère la réserve (sinon l'achat compterait deux fois). */
+export async function settleReflected(loanId, availableNow) {
+  if (!loanId || availableNow == null || !Number.isFinite(Number(availableNow))) return 0;
+  const avail = Number(availableNow);
+  const { rows } = await pool.query(`select id, client_id, amount::float amount, available_at_auth::float base from pay_tx
+    where loan_id=$1 and status='approved' and available_at_auth is not null order by created_at`, [String(loanId)]);
+  if (!rows.length) return 0;
+  const base = rows[0].base;
+  let cum = 0, n = 0;
+  for (const t of rows) {
+    cum += t.amount;
+    if (avail > base - cum + 0.005) break;
+    const u = await pool.query(`update pay_tx set status='settled', settled_at=now(),
+      decision_note=coalesce(decision_note,'') || ' [auto : crédit mis à jour par le fournisseur]' where id=$1 and status='approved'`, [t.id]);
+    if (u.rowCount) { n++; audit(t.client_id, 'admin_tx_settle', { tx: t.id, auto: true, available: avail }, null, null); }
+  }
+  return n;
 }
 
 export async function reservedFor(loanId) {

@@ -70,7 +70,7 @@ export function CardPage() {
             <div className="h-full rounded-full bg-gradient-to-r from-twist-orange to-twist-magenta" style={{ width: `${(card.available / card.limit) * 100}%` }} />
           </div>
           <div className="mt-2 flex justify-between text-sm muted"><span>{t('Utilisé', 'Used')} {money(used, lang)}</span><span>{t('Limite', 'Limit')} {money(card.limit, lang)}</span></div>
-          {card.reserved > 0 && <p className="mt-3 rounded-2xl bg-twist-orange/10 p-3 text-sm">{t(`${money(card.reserved, lang)} réservés pour des achats en attente d’approbation. Disponible pour de nouveaux achats : `, `${money(card.reserved, lang)} held for purchases awaiting approval. Available for new purchases: `)}<span className="font-bold tabular-nums">{money(card.availableAfterReserve, lang)}</span></p>}
+          {card.reserved > 0 && <p className="mt-3 rounded-2xl bg-twist-orange/10 p-3 text-sm">{t(`${money(card.reserved, lang)} réservés pour des achats en attente d’approbation ou pas encore appliqués à ton crédit. Disponible pour de nouveaux achats : `, `${money(card.reserved, lang)} held for purchases awaiting approval or not yet applied to your credit. Available for new purchases: `)}<span className="font-bold tabular-nums">{money(card.availableAfterReserve, lang)}</span></p>}
         </div>
         <a href="#recompenses" className="flex items-center gap-4 rounded-3xl bg-plum-50 p-5 transition hover:bg-plum-100 dark:bg-white/6 dark:hover:bg-white/10">
           <Gift className="shrink-0 text-twist-orange-dark dark:text-twist-orange" />

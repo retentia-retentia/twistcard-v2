@@ -781,7 +781,6 @@ function MerchantForm({ init, onClose, onSave }: { init: { row: Partial<MRow>; d
         {field('mn', 'Nom', <input id="mn" className="input" value={d.name} onChange={e => set('name', e.target.value)} />)}
         {field('mu', 'Adresse du site', <input id="mu" className="input" value={d.url} onChange={e => set('url', e.target.value)} />)}
         {field('mc', 'Catégorie', <select id="mc" className="input" value={d.category} onChange={e => set('category', e.target.value as Merchant['category'])}>{categories.map(c => <option key={c.id} value={c.id}>{c.fr}</option>)}</select>)}
-        {field('ml', 'Logo (adresse https d’une image, optionnel)', <input id="ml" className="input" value={d.logoUrl ?? ''} onChange={e => set('logoUrl', e.target.value || undefined)} placeholder="https://…/logo.png" />)}
         {field('sf', 'Accroche (français)', <input id="sf" className="input" value={d.short.fr} onChange={e => set('short', { ...d.short, fr: e.target.value })} />)}
         {field('se', 'Accroche (anglais)', <input id="se" className="input" value={d.short.en} onChange={e => set('short', { ...d.short, en: e.target.value })} />)}
         <div className="sm:col-span-2">{field('md', 'Description', <textarea id="md" rows={4} className="input py-3" value={d.description} onChange={e => set('description', e.target.value)} />)}</div>

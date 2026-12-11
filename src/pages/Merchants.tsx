@@ -6,16 +6,7 @@ import { categories, contact, merchants, takePendingMerchant, type Category, typ
 import { Badge, Modal, PageHeader } from '../components/ui'
 
 export function MerchantLogo({ m, className = '' }: { m: Merchant; className?: string }) {
-  if (m.logo) return (
-    <div className={`relative grid place-items-center rounded-2xl bg-white ring-1 ring-black/5 ${className}`}>
-      <div role="img" aria-label={m.name} className="w-[78%] max-w-[300px] [&>svg]:h-auto [&>svg]:w-full" dangerouslySetInnerHTML={{ __html: m.logo }} />
-    </div>
-  )
-  if (m.logoUrl) return (
-    <div className={`grid place-items-center rounded-2xl bg-white ring-1 ring-black/5 ${className}`}>
-      <img src={m.logoUrl} alt={m.name} loading="lazy" className="max-h-[70%] w-[70%] object-contain" />
-    </div>
-  )
+  // Jamais d’image de logo : le nom sur un bloc aux couleurs du marchand.
   const words = m.name.replace('&', '').split(/\s+/).filter(Boolean)
   return (
     <div className={`grid place-items-center rounded-2xl ring-1 ring-black/5 ${className}`} style={{ background: m.color, color: m.ink }}>

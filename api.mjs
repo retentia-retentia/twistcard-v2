@@ -10,7 +10,7 @@ import pg from 'pg';
 import { randomBytes, createHash, scrypt as _scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { handleAdmin, bootstrapAdmin } from './admin.mjs';
-import { handlePay, migratePay, reservedFor } from './pay.mjs';
+import { handlePay, migratePay, reservedFor, settleReflected } from './pay.mjs';
 const scrypt = promisify(_scrypt);
 
 const STATUS_URL = (process.env.STATUS_URL || 'https://twist-status-server.onrender.com').replace(/\/$/, '');
@@ -215,6 +215,7 @@ export async function syncByPhone(l10) {
        /^[a-z_]+$/.test(String(e.state || '')) && String(e.state).length > 2 ? e.state : null,
        num(e.limit), num(e.balance), num(e.processing_amount), num(e.available_credit),
        cardNumberFromLoan(e.loan_id), e, body.timestamp ? new Date(body.timestamp) : null]);
+    await settleReflected(e.loan_id, num(e.available_credit)).catch(err => console.error('settle', err.message));
   }
   return clientId;
 }
