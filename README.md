@@ -30,7 +30,7 @@ L'app s'ouvre sur http://localhost:3100. N'importe quel courriel et mot de passe
 
 ## Ouvrir les boutiques Twist Ecom depuis l'app
 
-Les liens pointent vers les boutiques en ligne (projet Vercel shophubgroup). Les adresses sont dans `src/data.ts` et dans `SHOP_HOSTS` (`pay.mjs`).
+Les liens pointent vers les 8 boutiques en ligne (projet Vercel shophubgroup). Les adresses sont dans `src/data.ts` et dans `SHOP_HOSTS` (`pay.mjs`).
 
 ## Construire la version de production
 

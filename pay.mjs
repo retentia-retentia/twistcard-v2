@@ -21,16 +21,19 @@ export const RESERVING = ['pending_approval', 'approved'];
 
 const SHOP_COLORS = {
   taigagym: ['#17191C', '#FF5A1F'], minoumaison: ['#C8643B', '#FBF4EA'], bureaubrio: ['#2F5D8C', '#E8DCCB'],
-  gramme: ['#C6F135', '#111111'], cabriole: ['#FFD23F', '#24263A'], galerieetjardin: ['#2C4535', '#E8DCCB']
+  gramme: ['#C6F135', '#111111'], cabriole: ['#FFD23F', '#24263A'], galerieetjardin: ['#2C4535', '#E8DCCB'],
+  bivouac: ['#1F3B2D', '#FFFFFF'], souschef: ['#2F3B34', '#FBF8F3']
 };
-/** Adresses en ligne des 6 boutiques : remplacent les anciennes adresses locales (localhost) déjà importées dans la base. */
+/** Adresses en ligne des 8 boutiques : remplacent les anciennes adresses locales (localhost) déjà importées dans la base. */
 const SHOP_HOSTS = {
   taigagym: 'taigagym.vercel.app',
   minoumaison: 'minoumaison.vercel.app',
   bureaubrio: 'bureaubrio.vercel.app',
   gramme: 'gramme-boutique.vercel.app',
   cabriole: 'cabriole-boutique.vercel.app',
-  galerieetjardin: 'galerieetjardin.vercel.app'
+  galerieetjardin: 'galerieetjardin.vercel.app',
+  bivouac: 'bivouac-boutique.vercel.app',
+  souschef: 'souschef-boutique.vercel.app'
 };
 
 export async function migratePay() {
