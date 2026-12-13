@@ -36,6 +36,21 @@ const SHOP_HOSTS = {
   souschef: 'souschef-boutique.vercel.app'
 };
 
+const SHOP_RENAMES = {
+  minoumaison: ['Minou Maison', 'Moustache'],
+  bureaubrio: ['Bureau Brio', 'Studio Brio'],
+  galerieetjardin: ['Galerie & Jardin', 'Verano']
+};
+/** Bivouac et Sous-Chef : mêmes données que dans src/data.ts (twistShops). */
+const NEW_SHOPS = [
+  { id: 'bivouac', name: 'Bivouac', domain: 'bivouac-boutique.vercel.app', url: 'https://bivouac-boutique.vercel.app', category: 'loisirs', payment: true, perks: false, products: 48, color: '#1F3B2D', ink: '#FFFFFF',
+    short: { fr: 'Votre camp de base. Camping et plein air.', en: 'Your base camp. Camping and outdoors.' },
+    description: 'Tentes, réchauds, glacières et équipement de camping pour partir en forêt ou en camping sauvage, partout au Québec et au Canada. Livraison 15 $, gratuite dès 150 $.' },
+  { id: 'souschef', name: 'Sous-Chef', domain: 'souschef-boutique.vercel.app', url: 'https://souschef-boutique.vercel.app', category: 'maison', payment: true, perks: false, products: 39, color: '#2F3B34', ink: '#FBF8F3',
+    short: { fr: 'Votre aide en cuisine. Équipement de cuisine maison.', en: 'Your kitchen helper. Home kitchen equipment.' },
+    description: 'Petits électros, rangement et ustensiles pour la cuisine de la maison, avec les mesures sur chaque fiche. Livraison 15 $, gratuite dès 150 $.' }
+];
+
 export async function migratePay() {
   await pool.query(`
     alter table merchants add column if not exists api_key_hash text;
@@ -81,6 +96,14 @@ export async function migratePay() {
   await pool.query(`update merchants set data = data - 'logo' - 'logoUrl' where data ? 'logo' or data ? 'logoUrl'`);
   for (const [id, host] of Object.entries(SHOP_HOSTS)) {
     await pool.query(`update merchants set data = data || $2::jsonb where id=$1 and data->>'url' like '%localhost%'`, [id, JSON.stringify({ domain: host, url: `https://${host}` })]);
+  }
+  // Nouveaux noms des boutiques (2026-12-13) : seulement si la fiche porte encore l'ancien nom. Adresses inchangées.
+  for (const [id, [from, to]] of Object.entries(SHOP_RENAMES)) {
+    await pool.query(`update merchants set data = jsonb_set(data, '{name}', to_jsonb($3::text)) where id=$1 and data->>'name'=$2`, [id, from, to]);
+  }
+  // Boutiques ajoutées après l'import initial : insérées si absentes (même forme que src/data.ts)
+  for (const [i, m] of NEW_SHOPS.entries()) {
+    await pool.query('insert into merchants (id, data, sort) values ($1,$2,$3) on conflict (id) do nothing', [m.id, m, 70 + i * 10]);
   }
 }
 
