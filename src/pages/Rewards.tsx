@@ -1,16 +1,8 @@
-import { BadgeCheck, Banknote, Car, Check, ExternalLink, HandCoins, Plane, Sparkles, type LucideIcon } from 'lucide-react'
+import { ArrowRight, Check, ExternalLink } from 'lucide-react'
 import { useT } from '../app-state'
+import { benefitHref, benefits } from '../benefits'
 import { contact, user } from '../data'
 import { PageHeader } from '../components/ui'
-
-const perks: { icon: LucideIcon; tone: string; fr: [string, string]; en: [string, string] }[] = [
-  { icon: Banknote, tone: 'from-twist-orange to-[#ffb547]', fr: ['Remise en argent', 'Recevez un pourcentage de vos achats en ligne. Chaque achat compte.'], en: ['Cash back', 'Get a percentage of your online purchases back. Every purchase counts.'] },
-  { icon: Sparkles, tone: 'from-twist-magenta to-[#ff5aa5]', fr: ['Points fidélité', 'Cumulez des points et échangez-les contre des récompenses et des privilèges exclusifs.'], en: ['Loyalty points', 'Collect points and redeem them for rewards and exclusive perks.'] },
-  { icon: Plane, tone: 'from-[#d63384] to-plum-500', fr: ['Avantage voyage', 'Voyagez l’esprit tranquille grâce à des privilèges pensés pour vos déplacements.'], en: ['Travel perks', 'Travel with peace of mind thanks to perks designed for your trips.'] },
-  { icon: Car, tone: 'from-plum-500 to-plum-700', fr: ['Assistance routière', 'Une aide rapide en cas de pépin sur la route.'], en: ['Roadside assistance', 'Fast help if something goes wrong on the road.'] },
-  { icon: HandCoins, tone: 'from-[#f06d2f] to-twist-magenta', fr: ['Avance de fonds', 'Accédez à votre argent quand vous en avez réellement besoin.'], en: ['Cash advance', 'Access your money when you really need it.'] },
-  { icon: BadgeCheck, tone: 'from-emerald-500 to-teal-600', fr: ['Sans enquête de crédit', 'Aucune vérification de votre dossier : obtenez votre carte sans stress ni jugement.'], en: ['No credit check', 'No credit file check: get your card with no stress and no judgment.'] },
-]
 
 export function Rewards() {
   const t = useT()
@@ -50,13 +42,23 @@ export function Rewards() {
 
       <h2 className="h2 mt-10 mb-4">{t('Les avantages de votre carte', 'Your card benefits')}</h2>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {perks.map(p => (
-          <article key={p.fr[0]} className="surface p-6">
-            <span className={`grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br text-white shadow-lg ${p.tone}`}><p.icon size={26} /></span>
-            <h3 className="mt-5 text-lg font-bold">{t(p.fr[0], p.en[0])}</h3>
-            <p className="mt-1.5 text-[15px] muted">{t(p.fr[1], p.en[1])}</p>
-          </article>
-        ))}
+        {benefits.map(p => {
+          const body = (
+            <>
+              <span className={`grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br text-white shadow-lg ${p.tone}`}><p.icon size={26} /></span>
+              <h3 className="mt-5 text-lg font-bold">{t(p.title.fr, p.title.en)}</h3>
+              <p className="mt-1.5 text-[15px] muted">{t(p.summary.fr, p.summary.en)}</p>
+            </>
+          )
+          return p.slug && p.page
+            ? (
+              <a key={p.title.fr} href={benefitHref(p.slug)} className="surface group flex flex-col p-6 transition hover:-translate-y-0.5 hover:ring-twist-orange/40">
+                {body}
+                <span className="mt-auto inline-flex items-center gap-1.5 pt-4 text-sm font-semibold text-plum-600 dark:text-twist-orange">{t('En savoir plus', 'Learn more')}<ArrowRight size={16} className="transition group-hover:translate-x-0.5" /></span>
+              </a>
+            )
+            : <article key={p.title.fr} className="surface p-6">{body}</article>
+        })}
       </div>
 
       <a href={contact.terms} target="_blank" rel="noreferrer" className="surface mt-6 flex items-center justify-between gap-4 p-5 font-semibold transition hover:-translate-y-0.5">

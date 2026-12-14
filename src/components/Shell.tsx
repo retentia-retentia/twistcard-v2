@@ -5,6 +5,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useApp, useT, type Route } from '../app-state'
+import { benefitHref, benefitPages } from '../benefits'
 import { contact, merchants, notices as initialNotices, openMerchant, session, user } from '../data'
 import { Logo } from './Logo'
 
@@ -20,10 +21,13 @@ export const NAV: NavItem[] = [
   { route: 'support', icon: LifeBuoy, fr: 'Aide et contact', en: 'Help & contact' },
 ]
 const MOBILE: Route[] = ['accueil', 'carte', 'marchands', 'recompenses']
+/** Pages rattachées à une entrée du menu (pour la surligner). */
+const PARENT: Partial<Record<Route, Route>> = { 'twist-code': 'carte', avantages: 'recompenses' }
+const isActive = (item: Route, current: Route) => item === current || PARENT[current] === item
 
 export function Shell({ children }: { children: ReactNode }) {
   const t = useT()
-  const { route, toast, signOut } = useApp()
+  const { route, param, toast, signOut } = useApp()
   const [palette, setPalette] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
   const [moreOpen, setMoreOpen] = useState(false)
@@ -45,7 +49,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <aside className="sticky top-0 hidden h-dvh flex-col bg-plum-800 px-4 py-6 text-white lg:flex">
         <div className="px-2"><Logo inverted /></div>
         <nav className="mt-8 flex flex-1 flex-col gap-1" aria-label={t('Navigation principale', 'Main navigation')}>
-          {NAV.map(n => <SideLink key={n.route} item={n} active={route === n.route || (n.route === 'carte' && route === 'twist-code')} />)}
+          {NAV.map(n => <SideLink key={n.route} item={n} active={isActive(n.route, route)} />)}
         </nav>
         <ProfileButton />
       </aside>
@@ -60,7 +64,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <TopBar onSearch={() => setPalette(true)} onNotif={() => setNotifOpen(true)} />
         <main id="main" className="mx-auto w-full max-w-[1180px] flex-1 px-4 pt-6 pb-28 sm:px-6 lg:px-10 lg:pt-10 lg:pb-16">
           <AnimatePresence mode="wait">
-            <motion.div key={route} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: .22 }}>
+            <motion.div key={route + (param ?? '')} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: .22 }}>
               {children}
             </motion.div>
           </AnimatePresence>
@@ -74,7 +78,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <nav aria-label={t('Navigation', 'Navigation')} className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-plum-900/8 bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden dark:border-white/8 dark:bg-plum-950/90">
         {MOBILE.map(r => {
           const n = NAV.find(x => x.route === r)!
-          const active = route === r || (r === 'carte' && route === 'twist-code')
+          const active = isActive(r, route)
           return (
             <a key={r} href={`#${r}`} aria-current={active ? 'page' : undefined} className={`flex min-h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold ${active ? 'text-plum-700 dark:text-twist-orange' : 'muted'}`}>
               <n.icon size={22} strokeWidth={active ? 2.4 : 1.8} />{t(n.fr, n.en).split(' ')[0] === 'Ma' ? t('Carte', 'Card') : t(n.fr, n.en)}
@@ -262,8 +266,9 @@ function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void 
       { route: 'securite' as Route, icon: Shield, fr: 'Sécurité et mot de passe', en: 'Security & password' },
       { route: 'profil' as Route, icon: User, fr: 'Mon profil', en: 'My profile' }]
       .map(n => ({ key: n.route, label: t(n.fr, n.en), icon: n.icon, kind: t('Page', 'Page'), run: () => go(n.route) }))
+    const perks = benefitPages.map(b => ({ key: 'avantage-' + b.slug, label: t(b.title.fr, b.title.en), icon: b.icon, kind: t('Avantage', 'Benefit'), run: () => { location.hash = benefitHref(b.slug) } }))
     const ms = merchants.map(m => ({ key: m.id, label: m.name, icon: Store, kind: m.domain, run: () => openMerchant(m.id) }))
-    return [...pages, ...ms].filter(r => !nq || norm(r.label + ' ' + r.kind).includes(nq)).slice(0, 9)
+    return [...pages, ...perks, ...ms].filter(r => !nq || norm(r.label + ' ' + r.kind).includes(nq)).slice(0, 9)
   }, [q, t, go])
   const run = (i: number) => { results[i]?.run(); onClose() }
   return (

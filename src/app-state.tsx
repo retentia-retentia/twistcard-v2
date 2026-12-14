@@ -6,7 +6,7 @@ export type Theme = 'light' | 'dark' | 'system'
 
 export const ROUTES = [
   'accueil', 'carte', 'twist-code', 'recompenses', 'marchands', 'avance-de-fonds',
-  'transfert-de-solde', 'documents', 'support', 'profil', 'securite', 'appareils',
+  'transfert-de-solde', 'documents', 'support', 'profil', 'securite', 'appareils', 'avantages',
 ] as const
 export type Route = (typeof ROUTES)[number]
 
@@ -17,9 +17,10 @@ function write(key: string, value: unknown) {
   try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* stockage indisponible */ }
 }
 
-function routeFromHash(): Route {
-  const h = location.hash.replace('#', '') as Route
-  return (ROUTES as readonly string[]).includes(h) ? h : 'accueil'
+/** #route, ou #route/param (ex. #avantages/assistance-routiere), ou #route/param/ancre. */
+function parseHash(): { route: Route; param: string | null; anchor: string | null } {
+  const [r, param = null, anchor = null] = location.hash.replace('#', '').split('/')
+  return (ROUTES as readonly string[]).includes(r) ? { route: r as Route, param, anchor } : { route: 'accueil', param: null, anchor: null }
 }
 
 type Ctx = {
@@ -27,7 +28,7 @@ type Ctx = {
   theme: Theme; setTheme: (t: Theme) => void
   authed: boolean; ready: boolean; live: boolean
   signIn: (remember: boolean) => void; signInReal: (me: any) => void; signOut: () => void
-  route: Route; go: (r: Route) => void
+  route: Route; param: string | null; go: (r: Route) => void
   twistCodeUnlockedUntil: number; unlockTwistCode: () => void
   toast: string | null; showToast: (m: string) => void
 }
@@ -37,7 +38,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [lang, setLangS] = useState<Lang>(() => read('tw.lang', 'fr'))
   const [theme, setThemeS] = useState<Theme>(() => read('tw.theme', 'system'))
   const [authed, setAuthed] = useState<boolean>(() => read('tw.auth', false) || (() => { try { return sessionStorage.getItem('tw.auth') === '1' } catch { return false } })())
-  const [route, setRoute] = useState<Route>(routeFromHash)
+  const [loc, setLoc] = useState(parseHash)
+  const { route, param } = loc
   const [ready, setReady] = useState(false)
   const [live, setLive] = useState(false)
 
@@ -61,7 +63,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<string | null>(null)
 
   useEffect(() => {
-    const on = () => { setRoute(routeFromHash()); window.scrollTo({ top: 0 }) }
+    const on = () => {
+      const next = parseHash()
+      setLoc(prev => (prev.route === next.route && prev.param === next.param && prev.anchor === next.anchor ? prev : next))
+      // Ancre dans la page (ex. #avantages/assistance-routiere/territoire-couvert) : on y défile, sinon retour en haut.
+      if (next.anchor) setTimeout(() => document.getElementById(next.anchor!)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
+      else window.scrollTo({ top: 0 })
+    }
     addEventListener('hashchange', on)
     return () => removeEventListener('hashchange', on)
   }, [])
@@ -103,8 +111,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const unlockTwistCode = useCallback(() => setUnlock(Date.now() + 60_000), [])
   const showToast = useCallback((m: string) => { setToast(m); setTimeout(() => setToast(null), 2600) }, [])
 
-  const value = useMemo(() => ({ lang, setLang, theme, setTheme, authed, ready, live, signIn, signInReal, signOut, route, go, twistCodeUnlockedUntil, unlockTwistCode, toast, showToast }),
-    [lang, setLang, theme, setTheme, authed, ready, live, signIn, signInReal, signOut, route, go, twistCodeUnlockedUntil, unlockTwistCode, toast, showToast])
+  const value = useMemo(() => ({ lang, setLang, theme, setTheme, authed, ready, live, signIn, signInReal, signOut, route, param, go, twistCodeUnlockedUntil, unlockTwistCode, toast, showToast }),
+    [lang, setLang, theme, setTheme, authed, ready, live, signIn, signInReal, signOut, route, param, go, twistCodeUnlockedUntil, unlockTwistCode, toast, showToast])
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>
 }
 

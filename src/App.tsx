@@ -6,6 +6,7 @@ import { Shell } from './components/Shell'
 import { CardPage, TwistCodePage } from './pages/Card'
 import { Home } from './pages/Home'
 import { Login } from './pages/Login'
+import { BenefitPage } from './pages/Benefit'
 import { Merchants } from './pages/Merchants'
 import { Profile } from './pages/Profile'
 import { Rewards } from './pages/Rewards'
@@ -20,6 +21,7 @@ function Router() {
       case 'carte': return <CardPage />
       case 'twist-code': return <TwistCodePage />
       case 'recompenses': return <Rewards />
+      case 'avantages': return <BenefitPage />
       case 'marchands': return <Merchants />
       case 'avance-de-fonds': return <CashAdvance />
       case 'transfert-de-solde': return <BalanceTransfer />
