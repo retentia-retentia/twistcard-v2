@@ -30,7 +30,7 @@ export function Login() {
     <div className="grid min-h-dvh lg:grid-cols-[1.05fr_1fr]">
       {/* Panneau de marque */}
       <section className="relative hidden overflow-hidden bg-plum-800 p-12 text-white lg:flex lg:flex-col">
-        <Logo inverted />
+        <Logo tone="dark" width={188} className="relative z-10 self-start" />
         <div className="relative z-10 mt-auto max-w-md">
           <h1 className="text-[44px] font-extrabold leading-[1.05] tracking-tight text-balance">{t('Le seul émetteur de carte de crédit sans enquête au Canada.', 'The only no-credit-check credit card issuer in Canada.')}</h1>
           <p className="mt-4 text-lg text-white/70">{t('Votre carte, vos récompenses et vos marchands, réunis dans une seule app.', 'Your card, rewards and merchants, together in one app.')}</p>
@@ -44,7 +44,7 @@ export function Login() {
       {/* Formulaire */}
       <section className="flex flex-col px-5 py-8 sm:px-10">
         <div className="flex items-center justify-between">
-          <span className="lg:invisible"><Logo /></span>
+          <Logo width={136} className="lg:invisible" />
           <button className="btn-ghost !min-h-10 !px-3 text-sm" onClick={() => setLang(lang === 'fr' ? 'en' : 'fr')}><Languages size={16} />{lang === 'fr' ? 'English' : 'Français'}</button>
         </div>
         <div className="mx-auto my-auto w-full max-w-sm py-10">

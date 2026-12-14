@@ -59,7 +59,7 @@ export function Checkout({ id }: { id: string }) {
   return (
     <div className="grid min-h-dvh place-items-center bg-plum-800 p-4">
       <main className="surface w-full max-w-md p-6 sm:p-8">
-        <div className="flex items-center justify-between"><Logo /><span className="flex items-center gap-1 text-xs font-semibold muted"><Lock size={14} />Paiement sécurisé</span></div>
+        <div className="flex items-center justify-between"><Logo width={128} /><span className="flex items-center gap-1 text-xs font-semibold muted"><Lock size={14} />Paiement sécurisé</span></div>
         {!tx && <p className="mt-8 text-center muted">{err || 'Chargement…'}</p>}
         {tx && (
           <>

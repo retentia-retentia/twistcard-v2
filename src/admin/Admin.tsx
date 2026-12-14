@@ -85,7 +85,7 @@ function AdminLogin({ onDone }: { onDone: () => void }) {
   return (
     <div className="grid min-h-dvh place-items-center bg-plum-800 p-5">
       <form onSubmit={submit} className="surface w-full max-w-sm p-8" noValidate>
-        <Logo />
+        <Logo width={150} />
         <p className="eyebrow mt-6">Espace admin</p>
         <h1 className="mt-1 text-2xl font-extrabold tracking-tight">Connexion</h1>
         <div className="mt-6 grid gap-4">
@@ -126,7 +126,7 @@ function AdminShell({ admin, onLogout }: { admin: Admin; onLogout: () => void })
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[248px_1fr]">
       <aside className="flex items-center gap-2 overflow-x-auto bg-plum-800 px-3 py-3 text-white lg:sticky lg:top-0 lg:h-dvh lg:flex-col lg:items-stretch lg:px-4 lg:py-6">
-        <div className="hidden px-2 lg:block"><Logo inverted /><p className="mt-2 text-xs font-semibold tracking-wider text-twist-orange uppercase">Admin</p></div>
+        <div className="hidden px-3 pt-1 lg:block"><Logo tone="dark" width={136} /><p className="mt-3 text-xs font-semibold tracking-wider text-twist-orange uppercase">Admin</p></div>
         <nav className="flex gap-1 lg:mt-8 lg:flex-1 lg:flex-col" aria-label="Navigation admin">
           {nav.map(n => (
             <a key={n.id} href={`#admin/${n.id === 'tableau' ? '' : n.id}`} aria-current={section === n.id ? 'page' : undefined}

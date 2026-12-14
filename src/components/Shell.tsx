@@ -47,7 +47,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] btn-primary">{t('Aller au contenu', 'Skip to content')}</a>
       {/* Barre latérale (bureau) */}
       <aside className="sticky top-0 hidden h-dvh flex-col bg-plum-800 px-4 py-6 text-white lg:flex">
-        <div className="px-2"><Logo inverted /></div>
+        <div className="px-3 pt-1"><Logo tone="dark" width={140} /></div>
         <nav className="mt-8 flex flex-1 flex-col gap-1" aria-label={t('Navigation principale', 'Main navigation')}>
           {NAV.map(n => <SideLink key={n.route} item={n} active={isActive(n.route, route)} />)}
         </nav>
@@ -146,7 +146,7 @@ function TopBar({ onSearch, onNotif }: { onSearch: () => void; onNotif: () => vo
   return (
     <div className="sticky top-0 z-30 border-b border-plum-900/6 bg-sand/85 backdrop-blur-xl dark:border-white/6 dark:bg-plum-950/85">
       <div className="mx-auto flex h-16 max-w-[1180px] items-center gap-3 px-4 sm:px-6 lg:px-10">
-        <a href="#accueil" className="lg:hidden"><Logo compact /></a>
+        <a href="#accueil" className="lg:hidden" aria-label="TWIST card"><Logo width={100} /></a>
         <button onClick={onSearch} className="ml-auto flex h-11 items-center gap-3 rounded-2xl bg-white px-3 text-sm muted ring-1 ring-plum-900/8 hover:ring-plum-900/20 sm:w-80 lg:ml-0 dark:bg-white/6 dark:ring-white/10">
           <Search size={18} className="shrink-0" /><span className="hidden truncate whitespace-nowrap sm:inline">{t('Rechercher (page, marchand)…', 'Search (page, merchant)…')}</span>
           <kbd className="ml-auto hidden shrink-0 whitespace-nowrap rounded-md bg-plum-900/6 px-1.5 py-0.5 text-[11px] font-semibold sm:inline dark:bg-white/10">Ctrl K</kbd>
