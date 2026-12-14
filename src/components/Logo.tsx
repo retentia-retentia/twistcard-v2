@@ -1,6 +1,8 @@
 import { useId } from 'react'
+import logoUrl from '../assets/twistcard-logo.png'
+import iconUrl from '../assets/twistcard-icon.png'
 
-/** Le « W » TWIST : une vague orange → magenta → prune. */
+/** Le « W » TWIST dessiné (motif de la carte, TwistCard.tsx). Le logo officiel est l'image de twistcard.ca ci-dessous. */
 export function WMark({ size = 40, className = '' }: { size?: number; className?: string }) {
   const id = useId()
   return (
@@ -18,16 +20,14 @@ export function WMark({ size = 40, className = '' }: { size?: number; className?
   )
 }
 
+/**
+ * Logo officiel TWIST card (twistcard.ca) : « TWIST » orange, W en ruban dégradé, « card » bleu marine.
+ * Sur fond foncé (inverted), posé sur une pastille blanche pour rester lisible. compact : l'icône W seule.
+ */
 export function Logo({ compact = false, inverted = false }: { compact?: boolean; inverted?: boolean }) {
-  return (
-    <span className="inline-flex items-center gap-2 select-none" aria-label="TWIST Card">
-      <WMark size={compact ? 30 : 34} />
-      {!compact && (
-        <span className="leading-none">
-          <span className="block text-[22px] font-extrabold tracking-[-0.04em] text-twist-orange">TWIST</span>
-          <span className={`block text-[11px] font-semibold -mt-0.5 ${inverted ? 'text-white/70' : 'text-plum-700 dark:text-plum-200'}`}>card</span>
-        </span>
-      )}
-    </span>
-  )
+  if (compact) return <img src={iconUrl} alt="TWIST card" width={34} height={34} className="select-none rounded-lg" />
+  const img = <img src={logoUrl} alt="TWIST card" className="block h-9 w-auto select-none" />
+  return inverted
+    ? <span className="inline-flex rounded-xl bg-white px-3 py-1.5 shadow-sm">{img}</span>
+    : <span className="inline-flex">{img}</span>
 }
