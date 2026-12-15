@@ -25,7 +25,7 @@ export function WMark({ size = 40, className = '' }: { size?: number; className?
  * Logo officiel TWIST card (twistcard.ca) : « TWIST » orange, W en ruban dégradé, « card » bleu marine.
  * tone :
  *  - 'light' : fond clair, logo original ;
- *  - 'dark'  : fond foncé (prune), variante où « card » et le point du i sont blancs, sans pastille ;
+ *  - 'dark'  : fond foncé (prune), variante tout en blanc sauf le W (ruban dégradé intact), sans pastille ;
  *  - 'auto'  : original en mode clair, variante blanche en mode sombre.
  * width : largeur affichée en px (l'image source fait 436 px, nette en 2x jusqu'à ~210 px).
  * compact : l'icône W seule (tuile claire).
