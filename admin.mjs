@@ -447,6 +447,34 @@ export async function handleAdmin(req, res, url, ip) {
     log(null, 'admin_merchant_save', { id, name: d.name, active: body.active !== false });
     return json(res, 200, { ok: true, id });
   }
+  // Ordre d'affichage par glisser-déposer : reçoit la liste complète des id dans l'ordre voulu
+  // et renumérote tout (10, 20, 30…) dans une transaction. Un id inconnu est ignoré ; un marchand
+  // absent de la liste garde sa place relative, après ceux reçus.
+  if (req.method === 'POST' && p === '/api/admin/merchants/order') {
+    const body = await readBody(req, 100_000);
+    const ids = Array.isArray(body.ids) ? [...new Set(body.ids.map(x => String(x).slice(0, 60)))] : [];
+    if (!ids.length || ids.length > 2000) return json(res, 400, { error: 'input' });
+    const db = await pool.connect();
+    let final;
+    try {
+      await db.query('begin');
+      const all = (await db.query('select id from merchants order by sort, id for update')).rows.map(r => r.id);
+      const known = new Set(all);
+      const wanted = ids.filter(id => known.has(id));
+      const placed = new Set(wanted);
+      final = [...wanted, ...all.filter(id => !placed.has(id))];
+      await db.query(`update merchants m set sort = v.ord * 10
+        from unnest($1::text[]) with ordinality as v(id, ord) where m.id = v.id and m.sort <> v.ord * 10`, [final]);
+      await db.query('commit');
+    } catch (e) {
+      await db.query('rollback').catch(() => {});
+      throw e;
+    } finally {
+      db.release();
+    }
+    log(null, 'admin_merchants_order', { count: final.length, ids: final });
+    return json(res, 200, { ok: true, ids: final });
+  }
   if ((m = p.match(/^\/api\/admin\/merchants\/([a-z0-9-]+)\/delete$/)) && req.method === 'POST') {
     if (!isSuper) return deny();
     await pool.query('delete from merchants where id=$1', [m[1]]);

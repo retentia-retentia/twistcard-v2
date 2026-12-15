@@ -1,6 +1,7 @@
 // Espace admin TWIST : #admin, #admin/clients, #admin/clients/<id>, #admin/journal, #admin/marchands, #admin/admins
-import { Activity, ArrowLeft, Eye, ExternalLink, Download, KeySquare, Receipt, Tag, Ban, CheckCircle2, ChevronRight, CreditCard, KeyRound, LayoutDashboard, LogOut, Pencil, Plus, RefreshCw, Search, ShieldCheck, Store, Trash2, UserCog, Users } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Activity, ArrowDown, ArrowLeft, ArrowUp, Eye, GripVertical, ExternalLink, Download, KeySquare, Receipt, Tag, Ban, CheckCircle2, ChevronRight, CreditCard, KeyRound, LayoutDashboard, LogOut, Pencil, Plus, RefreshCw, Search, ShieldCheck, Store, Trash2, UserCog, Users } from 'lucide-react'
+import { Reorder, useDragControls } from 'framer-motion'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { api, categories, merchants as codeMerchants, type Merchant } from '../data'
 import { Logo } from '../components/Logo'
 import { Badge, Modal, Toggle } from '../components/ui'
@@ -30,6 +31,7 @@ const EVENTS: Record<string, { fr: string; tone: 'plum' | 'orange' | 'green' | '
   admin_reset_password: { fr: 'Mot de passe réinitialisé par un admin', tone: 'orange' },
   admin_merchant_save: { fr: 'Marchand enregistré', tone: 'plum' },
   admin_merchant_delete: { fr: 'Marchand supprimé', tone: 'orange' },
+  admin_merchants_order: { fr: 'Ordre des marchands modifié', tone: 'gray' },
   admin_impersonate_start: { fr: 'Vue « comme le client » ouverte', tone: 'orange' },
   admin_impersonate_end: { fr: 'Vue « comme le client » fermée', tone: 'gray' },
   clients_sync: { fr: 'Synchro des clients', tone: 'plum' },
@@ -721,12 +723,34 @@ function Merchants({ isSuper }: { isSuper: boolean }) {
     if (r.ok) { setEdit(null); setMsg('Marchand enregistré.'); load() } else setMsg('Enregistrement impossible : vérifiez le nom et l’adresse.')
   }
   const toggle = async (m: MRow) => { await api('/api/admin/merchants', { id: m.id, data: m.data, active: !m.active, sort: m.sort }); load() }
+  // Ordre par glisser-déposer (ou boutons ↑/↓) : mise à jour immédiate à l'écran, puis enregistrement
+  // de tout l'ordre d'un coup (renuméroté 10, 20, 30… côté serveur). Retour en arrière si l'API échoue.
+  const itemsRef = useRef<MRow[] | null>(null)
+  itemsRef.current = items
+  const dragFrom = useRef<MRow[] | null>(null)
+  const [savingOrder, setSavingOrder] = useState(false)
+  const saveOrder = async (next: MRow[], prev: MRow[]) => {
+    if (next.map(x => x.id).join() === prev.map(x => x.id).join()) return
+    setItems(next.map((x, i) => ({ ...x, sort: (i + 1) * 10 })))
+    setSavingOrder(true)
+    const r = await api('/api/admin/merchants/order', { ids: next.map(x => x.id) })
+    setSavingOrder(false)
+    if (r.ok) setMsg('Ordre enregistré. L’app affiche les marchands dans cet ordre.')
+    else { setItems(prev); setMsg('L’ordre n’a pas pu être enregistré. Rien n’a changé, réessayez.') }
+  }
+  const move = (i: number, d: -1 | 1) => {
+    const cur = itemsRef.current; if (!cur) return
+    const j = i + d; if (j < 0 || j >= cur.length) return
+    const next = [...cur]; [next[i], next[j]] = [next[j], next[i]]
+    saveOrder(next, cur)
+  }
+  const nextSort = () => ((items ?? []).reduce((mx, x) => Math.max(mx, x.sort), 0) + 10)
   const del = async (m: MRow) => { if (!confirm(`Supprimer ${m.data.name}?`)) return; await api(`/api/admin/merchants/${m.id}/delete`, {}); load() }
   const cat = (id: string) => categories.find(c => c.id === id)?.fr ?? id
   return (
     <div>
       <Header eyebrow="Admin" title="Marchands">
-        <button className="btn-primary" onClick={() => setEdit({ row: { active: true, sort: 100 }, data: blankMerchant() })}><Plus size={18} />Ajouter un marchand</button>
+        <button className="btn-primary" onClick={() => setEdit({ row: { active: true, sort: nextSort() }, data: blankMerchant() })}><Plus size={18} />Ajouter un marchand</button>
       </Header>
       {msg && <p className="mb-4 rounded-2xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300" role="status">{msg}</p>}
       {items && !items.length && (
@@ -740,27 +764,32 @@ function Merchants({ isSuper }: { isSuper: boolean }) {
         <p className="mb-4 text-sm muted">Dès qu’un marchand est dans la base, l’app n’affiche que ceux de la base. <button className="font-semibold underline" onClick={importCode}>Importer les marchands du code qui manquent</button></p>
       )}
       {!!items?.length && (
-        <div className="surface overflow-x-auto">
-          <table className="w-full min-w-[760px] text-left text-sm">
-            <thead className="text-xs tracking-wide uppercase muted"><tr className="border-b border-plum-900/8 dark:border-white/8"><th className="px-5 py-3">Marchand</th><th className="px-3 py-3">Catégorie</th><th className="px-3 py-3">Options</th><th className="px-3 py-3">Ordre</th><th className="px-3 py-3">En ligne</th><th /></tr></thead>
-            <tbody>
-              {items.map(m => (
-                <tr key={m.id} className="border-b border-plum-900/6 last:border-0 dark:border-white/6">
-                  <td className="px-5 py-3"><p className="font-semibold">{m.data.name}</p><a className="text-xs underline muted" href={m.data.url} target="_blank" rel="noreferrer">{m.data.domain || m.data.url}</a></td>
-                  <td className="px-3 py-3">{cat(m.data.category)}</td>
-                  <td className="px-3 py-3"><div className="flex flex-wrap gap-1">{m.data.payment && <Badge tone="green">Paiement</Badge>}{m.data.perks && <Badge tone="orange">Avantages</Badge>}</div></td>
-                  <td className="px-3 py-3 tabular-nums">{m.sort}</td>
-                  <td className="px-3 py-3"><Toggle checked={m.active} onChange={() => toggle(m)} label={`${m.data.name} en ligne`} /></td>
-                  <td className="px-3 py-3"><div className="flex justify-end gap-1">
-                    {isSuper && <button className={`grid h-9 w-9 place-items-center rounded-xl hover:bg-plum-900/5 ${(m as Row).api_key_hint ? 'text-emerald-600' : ''}`} aria-label={`Paiement TWIST et clé API de ${m.data.name}`} title={(m as Row).api_key_hint ? `Clé ${(m as Row).api_key_hint}` : 'Créer une clé API de paiement'} onClick={() => setKeyFor(m)}><KeySquare size={16} /></button>}
-                    <button className="grid h-9 w-9 place-items-center rounded-xl hover:bg-plum-900/5" aria-label={`Modifier ${m.data.name}`} onClick={() => setEdit({ row: m, data: { ...blankMerchant(), ...m.data } })}><Pencil size={16} /></button>
-                    {isSuper && <button className="grid h-9 w-9 place-items-center rounded-xl text-twist-magenta hover:bg-plum-900/5" aria-label={`Supprimer ${m.data.name}`} onClick={() => del(m)}><Trash2 size={16} /></button>}
-                  </div></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <p className="mb-3 flex items-center gap-2 text-sm muted"><GripVertical size={16} className="shrink-0" />Glissez une ligne par sa poignée pour changer l’ordre d’affichage dans l’app (ou utilisez les flèches). L’ordre est enregistré dès que vous relâchez.{savingOrder && <span className="font-semibold text-plum-600 dark:text-plum-200">Enregistrement…</span>}</p>
+          <div className="surface overflow-x-auto">
+            <table className="w-full min-w-[820px] text-left text-sm">
+              <thead className="text-xs tracking-wide uppercase muted"><tr className="border-b border-plum-900/8 dark:border-white/8"><th className="w-12 py-3 pl-3"><span className="sr-only">Déplacer</span></th><th className="px-3 py-3">Ordre</th><th className="px-3 py-3">Marchand</th><th className="px-3 py-3">Catégorie</th><th className="px-3 py-3">Options</th><th className="px-3 py-3">En ligne</th><th /></tr></thead>
+              <Reorder.Group as="tbody" axis="y" values={items} onReorder={setItems}>
+                {items.map((m, i) => (
+                  <MerchantRow key={m.id} m={m} index={i} count={items.length}
+                    onDragStart={() => { dragFrom.current = itemsRef.current }}
+                    onDragEnd={() => { const from = dragFrom.current, cur = itemsRef.current; dragFrom.current = null; if (from && cur) saveOrder(cur, from) }}
+                    onMove={d => move(i, d)}>
+                    <td className="px-3 py-3"><p className="font-semibold">{m.data.name}</p><a className="text-xs underline muted" href={m.data.url} target="_blank" rel="noreferrer">{m.data.domain || m.data.url}</a></td>
+                    <td className="px-3 py-3">{cat(m.data.category)}</td>
+                    <td className="px-3 py-3"><div className="flex flex-wrap gap-1">{m.data.payment && <Badge tone="green">Paiement</Badge>}{m.data.perks && <Badge tone="orange">Avantages</Badge>}</div></td>
+                    <td className="px-3 py-3"><Toggle checked={m.active} onChange={() => toggle(m)} label={` en ligne`} /></td>
+                    <td className="px-3 py-3"><div className="flex justify-end gap-1">
+                      {isSuper && <button className={`grid h-9 w-9 place-items-center rounded-xl hover:bg-plum-900/5 ${(m as Row).api_key_hint ? 'text-emerald-600' : ''}`} aria-label={`Paiement TWIST et clé API de ${m.data.name}`} title={(m as Row).api_key_hint ? `Clé ${(m as Row).api_key_hint}` : 'Créer une clé API de paiement'} onClick={() => setKeyFor(m)}><KeySquare size={16} /></button>}
+                      <button className="grid h-9 w-9 place-items-center rounded-xl hover:bg-plum-900/5" aria-label={`Modifier ${m.data.name}`} onClick={() => setEdit({ row: m, data: { ...blankMerchant(), ...m.data } })}><Pencil size={16} /></button>
+                      {isSuper && <button className="grid h-9 w-9 place-items-center rounded-xl text-twist-magenta hover:bg-plum-900/5" aria-label={`Supprimer ${m.data.name}`} onClick={() => del(m)}><Trash2 size={16} /></button>}
+                    </div></td>
+                  </MerchantRow>
+                ))}
+              </Reorder.Group>
+            </table>
+          </div>
+        </>
       )}
       {edit && <MerchantForm init={edit} onClose={() => setEdit(null)} onSave={save} />}
       {keyFor && <MerchantKey m={keyFor} onClose={() => { setKeyFor(null); load() }} />}
@@ -768,10 +797,39 @@ function Merchants({ isSuper }: { isSuper: boolean }) {
   )
 }
 
+/** Ligne de marchand déplaçable : poignée (souris et tactile) + flèches ↑/↓ au clavier. */
+function MerchantRow({ m, index, count, onDragStart, onDragEnd, onMove, children }:
+  { m: MRow; index: number; count: number; onDragStart: () => void; onDragEnd: () => void; onMove: (d: -1 | 1) => void; children: ReactNode }) {
+  const controls = useDragControls()
+  const [dragging, setDragging] = useState(false)
+  return (
+    <Reorder.Item as="tr" value={m} dragListener={false} dragControls={controls}
+      onDragStart={() => { setDragging(true); onDragStart() }} onDragEnd={() => { setDragging(false); onDragEnd() }}
+      style={{ position: 'relative' }}
+      className={`border-b border-plum-900/6 last:border-0 dark:border-white/6 ${dragging ? 'z-10 bg-twist-orange/10 shadow-[0_12px_32px_-8px_rgba(59,10,74,.35)] outline-2 outline-twist-orange dark:bg-plum-800' : 'bg-white dark:bg-transparent'}`}>
+      <td className="py-3 pl-3">
+        <button type="button" aria-label={`Glisser pour déplacer ${m.data.name}`} title="Glisser pour déplacer"
+          onPointerDown={e => { e.preventDefault(); controls.start(e) }}
+          className={`grid h-10 w-9 touch-none place-items-center rounded-xl text-plum-900/40 hover:bg-plum-900/5 hover:text-plum-900 dark:text-white/40 dark:hover:text-white ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`}>
+          <GripVertical size={18} />
+        </button>
+      </td>
+      <td className="px-3 py-3">
+        <div className="flex items-center gap-1">
+          <span className="w-6 text-right font-semibold tabular-nums">{index + 1}</span>
+          <button type="button" className="grid h-8 w-8 place-items-center rounded-lg hover:bg-plum-900/5 disabled:opacity-25" disabled={index === 0} aria-label={`Monter ${m.data.name}`} onClick={() => onMove(-1)}><ArrowUp size={15} /></button>
+          <button type="button" className="grid h-8 w-8 place-items-center rounded-lg hover:bg-plum-900/5 disabled:opacity-25" disabled={index === count - 1} aria-label={`Descendre ${m.data.name}`} onClick={() => onMove(1)}><ArrowDown size={15} /></button>
+        </div>
+      </td>
+      {children}
+    </Reorder.Item>
+  )
+}
+
 function MerchantForm({ init, onClose, onSave }: { init: { row: Partial<MRow>; data: Merchant }; onClose: () => void; onSave: (d: Merchant, active: boolean, sort: number) => void }) {
   const [d, setD] = useState<Merchant>(init.data)
   const [active, setActive] = useState(init.row.active !== false)
-  const [sort, setSort] = useState(init.row.sort ?? 100)
+  const sort = init.row.sort ?? 100
   const set = <K extends keyof Merchant>(k: K, v: Merchant[K]) => setD(x => ({ ...x, [k]: v }))
   const valid = d.name.trim() && /^https?:\/\/\S+\.\S+/.test(d.url)
   const field = (id: string, label: string, el: ReactNode) => <div><label htmlFor={id} className="label">{label}</label>{el}</div>
@@ -789,7 +847,7 @@ function MerchantForm({ init, onClose, onSave }: { init: { row: Partial<MRow>; d
         <label className="flex items-center justify-between gap-3 rounded-2xl bg-plum-900/4 p-3 text-sm font-medium dark:bg-white/5">Accepte le paiement TWIST<Toggle checked={d.payment} onChange={v => set('payment', v)} label="Paiement" /></label>
         <label className="flex items-center justify-between gap-3 rounded-2xl bg-plum-900/4 p-3 text-sm font-medium dark:bg-white/5">Offre des avantages<Toggle checked={d.perks} onChange={v => set('perks', v)} label="Avantages" /></label>
         <label className="flex items-center justify-between gap-3 rounded-2xl bg-plum-900/4 p-3 text-sm font-medium dark:bg-white/5">En ligne dans l’app<Toggle checked={active} onChange={setActive} label="En ligne" /></label>
-        {field('so', 'Ordre d’affichage (plus petit = plus haut)', <input id="so" type="number" className="input" value={sort} onChange={e => setSort(Number(e.target.value))} />)}
+        <p className="self-center text-sm muted">L’ordre d’affichage se change en glissant la ligne dans la liste des marchands.</p>
         <div className="flex items-end justify-end gap-2 sm:col-span-2"><button type="button" className="btn-ghost" onClick={onClose}>Annuler</button><button className="btn-primary" disabled={!valid}>Enregistrer</button></div>
       </form>
     </Modal>
