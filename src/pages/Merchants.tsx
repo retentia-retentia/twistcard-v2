@@ -63,7 +63,7 @@ export function Merchants() {
       <PageHeader eyebrow={t('Marchands TWIST', 'TWIST merchants')} title={t('Une carte déjà acceptée, un réseau qui grandit.', 'A card already accepted, a growing network.')}
         lead={t('Nous concluons des partenariats avec des détaillants locaux et nationaux pour que vous puissiez utiliser votre carte là où vous magasinez le plus.', 'We partner with local and national retailers so you can use your card where you shop most.')} />
 
-      <div className="sticky top-16 z-20 -mx-4 mb-6 bg-sand/90 px-4 py-3 backdrop-blur-xl sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10 dark:bg-plum-950/90">
+      <div className="sticky top-16 z-20 -mx-4 mb-6 bg-sand px-4 py-3 sm:-mx-6 sm:px-6 lg:-mx-10 lg:px-10 dark:bg-plum-950">
         <div className="flex flex-wrap items-center gap-3">
           <label className="relative min-w-[220px] flex-1">
             <span className="sr-only">{t('Rechercher un marchand', 'Search merchants')}</span>

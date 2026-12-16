@@ -62,9 +62,9 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
         )}
         <TopBar onSearch={() => setPalette(true)} onNotif={() => setNotifOpen(true)} />
-        <main id="main" className="mx-auto w-full max-w-[1180px] flex-1 px-4 pt-6 pb-28 sm:px-6 lg:px-10 lg:pt-10 lg:pb-16">
+        <main id="main" className="mx-auto w-full max-w-[1180px] flex-1 px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 lg:px-10 lg:pt-10 lg:pb-16">
           <AnimatePresence mode="wait">
-            <motion.div key={route + (param ?? '')} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: .22 }}>
+            <motion.div key={route + (param ?? '')} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: .18 }}>
               {children}
             </motion.div>
           </AnimatePresence>
@@ -75,12 +75,12 @@ export function Shell({ children }: { children: ReactNode }) {
       </div>
 
       {/* Barre d'onglets (mobile) */}
-      <nav aria-label={t('Navigation', 'Navigation')} className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-plum-900/8 bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden dark:border-white/8 dark:bg-plum-950/90">
+      <nav aria-label={t('Navigation', 'Navigation')} className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-plum-900/8 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden dark:border-white/8 dark:bg-plum-950">
         {MOBILE.map(r => {
           const n = NAV.find(x => x.route === r)!
           const active = isActive(r, route)
           return (
-            <a key={r} href={`#${r}`} aria-current={active ? 'page' : undefined} className={`flex min-h-16 flex-col items-center justify-center gap-1 text-[11px] font-semibold ${active ? 'text-plum-700 dark:text-twist-orange' : 'muted'}`}>
+            <a key={r} href={`#${r}`} aria-current={active ? 'page' : undefined} className={`flex min-h-16 min-w-0 flex-col items-center justify-center gap-1 px-0.5 text-center text-[11px] leading-tight font-semibold max-[359px]:text-[10px] max-[359px]:tracking-tight ${active ? 'text-plum-700 dark:text-twist-orange' : 'muted'}`}>
               <n.icon size={22} strokeWidth={active ? 2.4 : 1.8} />{t(n.fr, n.en).split(' ')[0] === 'Ma' ? t('Carte', 'Card') : t(n.fr, n.en)}
             </a>
           )
@@ -144,7 +144,7 @@ function TopBar({ onSearch, onNotif }: { onSearch: () => void; onNotif: () => vo
   const nextTheme = theme === 'light' ? 'dark' : theme === 'dark' ? 'system' : 'light'
   const ThemeIcon = theme === 'light' ? Sun : theme === 'dark' ? Moon : SunMoon
   return (
-    <div className="sticky top-0 z-30 border-b border-plum-900/6 bg-sand/85 backdrop-blur-xl dark:border-white/6 dark:bg-plum-950/85">
+    <div className="sticky top-0 z-30 border-b border-plum-900/6 bg-sand dark:border-white/6 dark:bg-plum-950">
       <div className="mx-auto flex h-16 max-w-[1180px] items-center gap-3 px-4 sm:px-6 lg:px-10">
         <a href="#accueil" className="lg:hidden" aria-label="TWIST card"><Logo width={100} /></a>
         <button onClick={onSearch} className="ml-auto flex h-11 items-center gap-3 rounded-2xl bg-white px-3 text-sm muted ring-1 ring-plum-900/8 hover:ring-plum-900/20 sm:w-80 lg:ml-0 dark:bg-white/6 dark:ring-white/10">

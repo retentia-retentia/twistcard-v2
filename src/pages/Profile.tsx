@@ -13,8 +13,8 @@ export function Profile() {
   return (
     <div>
       <PageHeader eyebrow={t('Paramètres', 'Settings')} title={t('Profil et sécurité', 'Profile & security')} />
-      <div role="tablist" className="no-scrollbar mb-6 flex gap-2 overflow-x-auto">
-        {tabs.map(x => <a key={x.r} role="tab" aria-selected={route === x.r} href={`#${x.r}`} className={`min-h-11 shrink-0 content-center rounded-full px-5 text-sm font-semibold ${route === x.r ? 'bg-plum-800 text-white dark:bg-white dark:text-plum-900' : 'bg-plum-900/5 dark:bg-white/8'}`}>{t(x.fr, x.en)}</a>)}
+      <div role="tablist" className="mb-6 flex flex-wrap gap-2">
+        {tabs.map(x => <a key={x.r} role="tab" aria-selected={route === x.r} href={`#${x.r}`} className={`inline-flex min-h-11 items-center justify-center rounded-full px-5 text-sm leading-tight font-semibold ${route === x.r ? 'bg-plum-800 text-white dark:bg-white dark:text-plum-900' : 'bg-plum-900/5 dark:bg-white/8'}`}>{t(x.fr, x.en)}</a>)}
       </div>
       {route === 'profil' && <ProfileTab />}
       {route === 'securite' && <SecurityTab />}
@@ -122,9 +122,9 @@ function SecurityTab() {
       </section>
 
       <section className="surface p-6 sm:p-8">
-        <div className="flex items-start justify-between gap-4">
-          <div><h2 className="h2">{t('Double authentification', 'Two-factor authentication')}</h2><p className="mt-1 text-sm muted">{t('Ajoutez une deuxième étape à la connexion pour mieux protéger votre compte.', 'Add a second sign-in step to better protect your account.')}</p></div>
-          <span className={`rounded-full px-3 py-1 text-xs font-bold ${twofa === 'on' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-plum-900/6 muted dark:bg-white/8'}`}>{twofa === 'on' ? t('Activée', 'On') : t('Désactivée', 'Off')}</span>
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+          <div className="min-w-0 flex-1 basis-56"><h2 className="h2">{t('Double authentification', 'Two-factor authentication')}</h2><p className="mt-1 text-sm muted">{t('Ajoutez une deuxième étape à la connexion pour mieux protéger votre compte.', 'Add a second sign-in step to better protect your account.')}</p></div>
+          <span className={`inline-flex shrink-0 items-center rounded-full px-3 py-1 text-xs leading-tight font-bold ${twofa === 'on' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-plum-900/6 muted dark:bg-white/8'}`}>{twofa === 'on' ? t('Activée', 'On') : t('Désactivée', 'Off')}</span>
         </div>
         {twofa === 'off' && <button className="btn-dark mt-6" onClick={() => setTwofa('setup')}>{t('Activer', 'Turn on')}</button>}
         {twofa === 'setup' && (

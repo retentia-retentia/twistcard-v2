@@ -38,7 +38,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [lang, setLangS] = useState<Lang>(() => read('tw.lang', 'fr'))
   const [theme, setThemeS] = useState<Theme>(() => read('tw.theme', 'system'))
   const [authed, setAuthed] = useState<boolean>(() => read('tw.auth', false) || (() => { try { return sessionStorage.getItem('tw.auth') === '1' } catch { return false } })())
-  const [loc, setLoc] = useState(parseHash)
+  const [loc, setLoc] = useState(() => {
+    // Ouverture de l'app (nouvel onglet ou relance) : on ne rouvre jamais sur Paramètres, on part de l'Accueil.
+    try {
+      if (!sessionStorage.getItem('tw.open')) {
+        sessionStorage.setItem('tw.open', '1')
+        if (/^#(profil|securite|appareils)(\/|$)/.test(location.hash)) history.replaceState(null, '', '#accueil')
+      }
+    } catch { /* stockage indisponible */ }
+    return parseHash()
+  })
   const { route, param } = loc
   const [ready, setReady] = useState(false)
   const [live, setLive] = useState(false)

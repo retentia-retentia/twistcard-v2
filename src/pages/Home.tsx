@@ -1,9 +1,26 @@
-import { ArrowLeftRight, ArrowRight, ArrowUpRight, FileText, Gift, HandCoins, KeyRound, LifeBuoy, Phone, Sparkles } from 'lucide-react'
+import { ArrowLeftRight, ArrowRight, ArrowUpRight, FileText, Gift, HandCoins, KeyRound, LifeBuoy, Lock, Phone, Sparkles, X } from 'lucide-react'
+import { useState } from 'react'
 import { money, useApp, useT } from '../app-state'
-import { card, contact, merchants, openMerchant, user } from '../data'
+import { card, contact, merchants, openMerchant, session, user } from '../data'
 import { TwistCard } from '../components/TwistCard'
 import { Badge, CreditRing } from '../components/ui'
 import { MerchantLogo } from './Merchants'
+
+/** Rappel discret : le client se connecte par code SMS et n'a pas encore de mot de passe. Fermable (mémorisé). */
+function PasswordReminder() {
+  const t = useT()
+  const [hidden, setHidden] = useState(() => { try { return localStorage.getItem('tw.pwReminder') === 'closed' } catch { return false } })
+  if (hidden || !session.real || session.impersonation || (user as { hasPassword?: boolean }).hasPassword) return null
+  const close = () => { try { localStorage.setItem('tw.pwReminder', 'closed') } catch { /* stockage indisponible */ } setHidden(true) }
+  return (
+    <div role="note" className="flex items-center gap-3 rounded-2xl bg-plum-900/5 py-2 pr-2 pl-4 text-sm dark:bg-white/6">
+      <Lock size={16} className="shrink-0 text-plum-700 dark:text-twist-orange" />
+      <p className="flex-1">{t('Créez un mot de passe pour vous connecter avec votre courriel.', 'Create a password to sign in with your email.')}</p>
+      <a href="#securite" className="inline-flex min-h-11 shrink-0 items-center rounded-xl px-3 font-semibold underline">{t('Créer', 'Create')}</a>
+      <button onClick={close} aria-label={t('Fermer le rappel', 'Dismiss reminder')} className="grid h-11 w-11 shrink-0 place-items-center rounded-xl muted hover:bg-plum-900/5"><X size={16} /></button>
+    </div>
+  )
+}
 
 export function Home() {
   const t = useT()
@@ -25,6 +42,7 @@ export function Home() {
         <p className="eyebrow">{hello}, {user.firstName}</p>
         <h1 className="h1 mt-1">{t('Votre carte TWIST, en un coup d’œil.', 'Your TWIST card at a glance.')}</h1>
       </div>
+      <PasswordReminder />
 
       {/* Bloc héros : carte + crédit */}
       <section className="surface grid gap-8 overflow-hidden p-5 sm:p-8 md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] md:items-center">

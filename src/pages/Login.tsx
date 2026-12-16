@@ -130,8 +130,8 @@ function PhoneLogin() {
     setStep('checking'); setErr('')
     const r = await api('/api/auth/email-code', { email, code })
     if (r.ok) {
-      // Après « mot de passe oublié » ou sans mot de passe : on l'amène à créer son mot de passe
-      location.hash = 'securite'; signInReal(r.data); return
+      // Toujours l'Accueil après la connexion ; s'il n'a pas de mot de passe, un rappel discret y est affiché.
+      location.hash = 'accueil'; signInReal(r.data); return
     }
     setStep('code')
     setErr(r.status === 429 ? rate : t('Code invalide. Vérifiez le SMS et réessayez.', 'Invalid code. Check the text and try again.'))
