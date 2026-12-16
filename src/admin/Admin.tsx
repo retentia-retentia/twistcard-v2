@@ -129,25 +129,33 @@ function AdminShell({ admin, onLogout }: { admin: Admin; onLogout: () => void })
   })()
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[248px_1fr]">
-      <aside className="flex items-center gap-2 overflow-x-auto bg-plum-800 px-3 py-3 text-white lg:sticky lg:top-0 lg:h-dvh lg:flex-col lg:items-stretch lg:px-4 lg:py-6">
-        <div className="hidden px-3 pt-1 lg:block"><Logo tone="dark" width={136} /><p className="mt-3 text-xs font-semibold tracking-wider text-twist-orange uppercase">Admin</p></div>
-        <nav className="flex gap-1 lg:mt-8 lg:flex-1 lg:flex-col" aria-label="Navigation admin">
+      {/* Tablette et téléphone : logo + déconnexion sur une ligne, puis les sections (qui passent à la ligne, rien de caché).
+          Grand écran (≥ 1024 px) : barre latérale fixe. */}
+      <aside className="bg-plum-800 text-white lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:px-4 lg:py-6">
+        <div className="flex items-center justify-between gap-3 px-4 pt-3 lg:block lg:px-3 lg:pt-1">
+          <div className="flex items-center gap-3 lg:block">
+            <span className="lg:hidden"><Logo tone="dark" width={112} /></span><span className="hidden lg:block"><Logo tone="dark" width={136} /></span>
+            <p className="text-xs font-semibold tracking-wider text-twist-orange uppercase lg:mt-3">Admin</p>
+          </div>
+          <button onClick={onLogout} className="flex min-h-11 items-center gap-2 rounded-2xl px-3 text-sm font-semibold text-white/80 hover:bg-white/10 lg:hidden"><LogOut size={16} />Déconnexion</button>
+        </div>
+        <nav className="flex flex-wrap gap-1 px-3 pt-2 pb-3 lg:mt-8 lg:flex-1 lg:flex-col lg:flex-nowrap lg:p-0" aria-label="Navigation admin">
           {nav.map(n => (
             <a key={n.id} href={`#admin/${n.id === 'tableau' ? '' : n.id}`} aria-current={section === n.id ? 'page' : undefined}
-              className={`flex shrink-0 items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-semibold transition ${section === n.id ? 'bg-white text-plum-900' : 'text-white/75 hover:bg-white/10 hover:text-white'}`}>
+              className={`flex min-h-11 shrink-0 items-center gap-2 rounded-2xl px-3 text-sm font-semibold transition lg:gap-3 ${section === n.id ? 'bg-white text-plum-900' : 'text-white/75 hover:bg-white/10 hover:text-white'}`}>
               <n.icon size={18} /><span>{n.label}</span>
             </a>
           ))}
         </nav>
-        <div className="ml-auto flex items-center gap-2 lg:ml-0 lg:block">
-          <div className="hidden rounded-2xl bg-white/8 p-3 text-sm lg:block">
+        <div className="hidden lg:block">
+          <div className="rounded-2xl bg-white/8 p-3 text-sm">
             <p className="truncate font-semibold">{admin.name || admin.email}</p>
             <p className="text-white/60">{isSuper ? 'Super admin' : 'Admin'}</p>
           </div>
-          <button onClick={onLogout} className="flex items-center gap-2 rounded-2xl px-3 py-2 text-sm font-semibold text-white/80 hover:bg-white/10 lg:mt-2 lg:w-full"><LogOut size={16} />Déconnexion</button>
+          <button onClick={onLogout} className="mt-2 flex min-h-11 w-full items-center gap-2 rounded-2xl px-3 text-sm font-semibold text-white/80 hover:bg-white/10"><LogOut size={16} />Déconnexion</button>
         </div>
       </aside>
-      <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-8 sm:py-10">{page}</main>
+      <main className="mx-auto w-full max-w-6xl min-w-0 px-4 py-6 sm:px-6 sm:py-8 lg:px-8 lg:py-10">{page}</main>
     </div>
   )
 }
@@ -192,7 +200,7 @@ function Dashboard() {
         {!s && Array.from({ length: 6 }).map((_, i) => <div key={i} className="surface h-28 animate-pulse" />)}
       </div>
       <section className="surface mt-6 p-5 sm:p-6">
-        <div className="mb-3 flex items-center justify-between"><h2 className="h2">Dernières actions des clients</h2><a href="#admin/journal" className="text-sm font-semibold underline">Tout le journal</a></div>
+        <div className="mb-3 flex items-center justify-between"><h2 className="h2">Dernières actions des clients</h2><a href="#admin/journal" className="-my-3 inline-flex min-h-11 items-center text-sm font-semibold underline">Tout le journal</a></div>
         {recent.length ? <ActivityList items={recent} showClient /> : <Empty>Aucune action pour l’instant.</Empty>}
       </section>
     </div>
@@ -206,7 +214,7 @@ function ActivityList({ items, showClient = false }: { items: Row[]; showClient?
         <li key={a.id ?? i} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-3 text-sm">
           <span className="w-40 shrink-0 tabular-nums muted">{fmtDate(a.at)}</span>
           <EventBadge e={a.event} />
-          {showClient && a.client_id && <a href={`#admin/clients/${a.client_id}`} className="font-semibold hover:underline">{[a.first_name, a.last_name].filter(Boolean).join(' ') || a.email || `Client ${a.client_id}`}</a>}
+          {showClient && a.client_id && <a href={`#admin/clients/${a.client_id}`} className="-my-3 inline-block py-3 font-semibold hover:underline">{[a.first_name, a.last_name].filter(Boolean).join(' ') || a.email || `Client ${a.client_id}`}</a>}
           {a.admin_email && <span className="muted">par {a.admin_email}</span>}
           {a.detail && <span className="truncate text-xs muted">{Object.entries(a.detail).map(([k, v]) => `${k}: ${String(v)}`).join(' · ')}</span>}
           {a.ip && <span className="ml-auto font-mono text-xs muted">{a.ip}</span>}
@@ -235,13 +243,13 @@ function Clients({ isSuper }: { isSuper: boolean }) {
       <Header eyebrow="Admin" title="Clients" />
       <SyncPanel isSuper={isSuper} onDone={refresh} />
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <select className="rounded-2xl bg-white px-3 py-2.5 text-sm font-semibold ring-1 ring-plum-900/10 dark:bg-white/6" value={tag} onChange={e => { setTag(e.target.value); setPage(0) }} aria-label="Filtrer par étiquette">
+        <select className="min-h-11 rounded-2xl bg-white px-3 text-base font-semibold ring-1 ring-plum-900/10 dark:bg-white/6" value={tag} onChange={e => { setTag(e.target.value); setPage(0) }} aria-label="Filtrer par étiquette">
           <option value="">Toutes les étiquettes</option>{tagList.map(t => <option key={t.t} value={t.t}>{t.t} ({t.n})</option>)}
         </select>
         {isSuper && <>
-          <a className="btn-ghost !min-h-10" href={`/api/admin/clients/export?tag=${encodeURIComponent(tag)}`}><Download size={16} />Exporter (CSV)</a>
-          <a className="btn-ghost !min-h-10" href={`/api/admin/clients/export?consent=email&tag=${encodeURIComponent(tag)}`}>Consentement courriel</a>
-          <a className="btn-ghost !min-h-10" href={`/api/admin/clients/export?consent=sms&tag=${encodeURIComponent(tag)}`}>Consentement SMS</a>
+          <a className="btn-ghost !min-h-11" href={`/api/admin/clients/export?tag=${encodeURIComponent(tag)}`}><Download size={16} />Exporter (CSV)</a>
+          <a className="btn-ghost !min-h-11" href={`/api/admin/clients/export?consent=email&tag=${encodeURIComponent(tag)}`}>Consentement courriel</a>
+          <a className="btn-ghost !min-h-11" href={`/api/admin/clients/export?consent=sms&tag=${encodeURIComponent(tag)}`}>Consentement SMS</a>
         </>}
       </div>
       <div className="relative mb-4 max-w-md">
@@ -249,18 +257,18 @@ function Clients({ isSuper }: { isSuper: boolean }) {
         <input className="input pl-11" placeholder="Nom, courriel, téléphone, no de prêt ou de carte" value={q} onChange={e => { setQ(e.target.value); setPage(0) }} aria-label="Rechercher un client" />
       </div>
       <div className="surface overflow-x-auto">
-        <table className="w-full min-w-[820px] text-left text-sm">
+        <table className="w-full min-w-[620px] text-left text-sm">
           <thead className="text-xs tracking-wide uppercase muted"><tr className="border-b border-plum-900/8 dark:border-white/8">
-            <th className="px-5 py-3 font-semibold">Client</th><th className="px-3 py-3 font-semibold">Carte</th><th className="px-3 py-3 font-semibold">Disponible / limite</th><th className="px-3 py-3 font-semibold">Accès</th><th className="px-3 py-3 font-semibold">Dernière connexion</th><th />
+            <th className="px-5 py-3 font-semibold">Client</th><th className="px-3 py-3 font-semibold">Carte</th><th className="px-3 py-3 font-semibold">Disponible / limite</th><th className="px-3 py-3 font-semibold">Accès</th><th className="hidden px-3 py-3 font-semibold xl:table-cell">Dernière connexion</th><th />
           </tr></thead>
           <tbody>
             {items?.map(c => (
               <tr key={c.id} className="cursor-pointer border-b border-plum-900/6 last:border-0 hover:bg-plum-50/60 dark:border-white/6 dark:hover:bg-white/4" onClick={() => { location.hash = `admin/clients/${c.id}` }}>
-                <td className="px-5 py-3"><a href={`#admin/clients/${c.id}`} className="font-semibold hover:underline" onClick={e => e.stopPropagation()}>{[c.first_name, c.last_name].filter(Boolean).join(' ') || '—'}</a><p className="text-xs muted">{c.email || '—'} · {phone(c.phone_last10)}</p></td>
+                <td className="px-5 py-3"><a href={`#admin/clients/${c.id}`} className="-my-3 inline-block py-3 font-semibold hover:underline" onClick={e => e.stopPropagation()}>{[c.first_name, c.last_name].filter(Boolean).join(' ') || '—'}</a><p className="text-xs muted">{c.email || '—'} · {phone(c.phone_last10)}</p></td>
                 <td className="px-3 py-3"><p className="font-mono text-xs">{cardNo(c.card_number)}</p><p className="text-xs muted">{c.product_description || '—'}</p></td>
                 <td className="px-3 py-3 tabular-nums">{money(c.available_credit)} <span className="muted">/ {money(c.credit_limit)}</span></td>
                 <td className="px-3 py-3"><div className="flex flex-wrap gap-1">{c.blocked ? <Badge tone="orange">Bloqué</Badge> : <Badge tone="green">Actif</Badge>}{c.has_password ? <Badge tone="plum">Mot de passe</Badge> : <Badge tone="gray">SMS seulement</Badge>}{(c.source === 'sync_ac' || c.source === 'import_ac') && <Badge tone="gray">Synchro AC</Badge>}</div></td>
-                <td className="px-3 py-3 text-xs muted">{fmtDate(c.last_login_at)}</td>
+                <td className="hidden px-3 py-3 text-xs muted xl:table-cell">{fmtDate(c.last_login_at)}</td>
                 <td className="px-3 py-3"><ChevronRight size={16} className="muted" /></td>
               </tr>
             ))}
@@ -270,8 +278,8 @@ function Clients({ isSuper }: { isSuper: boolean }) {
         {!items && <div className="p-10 text-center muted">Chargement…</div>}
       </div>
       <div className="mt-4 flex justify-end gap-2">
-        <button className="btn-ghost !min-h-10" disabled={page === 0} onClick={() => setPage(p => p - 1)}>Précédent</button>
-        <button className="btn-ghost !min-h-10" disabled={!more} onClick={() => setPage(p => p + 1)}>Suivant</button>
+        <button className="btn-ghost !min-h-11" disabled={page === 0} onClick={() => setPage(p => p - 1)}>Précédent</button>
+        <button className="btn-ghost !min-h-11" disabled={!more} onClick={() => setPage(p => p + 1)}>Suivant</button>
       </div>
     </div>
   )
@@ -345,22 +353,22 @@ function Transactions() {
       <Header eyebrow="Admin" title="Transactions" />
       <p className="-mt-3 mb-4 max-w-3xl text-sm muted">Paiements faits avec la carte TWIST chez les marchands externes. Une transaction autorisée réserve son montant sur la carte jusqu’à ce qu’elle soit refusée, ou reflétée par le fournisseur dans available_credit (qui n’est jamais modifié ici).</p>
       <div className="mb-4 flex flex-wrap gap-2" role="tablist">
-        {tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={st === k} onClick={() => { setSt(k); setPage(0) }} className={`rounded-full px-4 py-2 text-sm font-semibold ${st === k ? 'bg-plum-800 text-white' : 'bg-plum-900/5 dark:bg-white/8'}`}>{l}</button>)}
+        {tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={st === k} onClick={() => { setSt(k); setPage(0) }} className={`min-h-11 rounded-full px-4 text-sm font-semibold ${st === k ? 'bg-plum-800 text-white' : 'bg-plum-900/5 dark:bg-white/8'}`}>{l}</button>)}
       </div>
       <div className="surface overflow-x-auto">
-        <table className="w-full min-w-[860px] text-left text-sm">
+        <table className="w-full min-w-[620px] text-left text-sm">
           <thead className="text-xs tracking-wide uppercase muted"><tr className="border-b border-plum-900/8 dark:border-white/8">
-            <th className="px-5 py-3">Date</th><th className="px-3 py-3">Marchand</th><th className="px-3 py-3">Client</th><th className="px-3 py-3 text-right">Montant</th><th className="px-3 py-3">État</th><th className="px-3 py-3">Crédit au moment</th><th />
+            <th className="px-5 py-3">Date</th><th className="px-3 py-3">Marchand</th><th className="px-3 py-3">Client</th><th className="px-3 py-3 text-right">Montant</th><th className="px-3 py-3">État</th><th className="hidden px-3 py-3 xl:table-cell">Crédit au moment</th><th />
           </tr></thead>
           <tbody>
             {items?.map(t => (
               <tr key={t.id} className="cursor-pointer border-b border-plum-900/6 last:border-0 hover:bg-plum-50/60 dark:border-white/6 dark:hover:bg-white/4" onClick={() => { location.hash = `admin/transactions/${t.id}` }}>
                 <td className="px-5 py-3 text-xs muted">{fmtDate(t.authorized_at || t.created_at)}</td>
                 <td className="px-3 py-3"><p className="flex items-center gap-2 font-semibold">{t.merchant_name || t.merchant_id}{t.is_test && <TestBadge />}</p><p className="text-xs muted">{t.order_id ? `Commande ${t.order_id}` : '—'}{t.source && t.source !== 'api' ? ' · lien externe' : ''}</p></td>
-                <td className="px-3 py-3">{t.client_id ? <a href={`#admin/clients/${t.client_id}`} onClick={e => e.stopPropagation()} className="hover:underline">{[t.first_name, t.last_name].filter(Boolean).join(' ')}</a> : '—'}<p className="font-mono text-xs muted">{t.card_last4 ? `•••• ${t.card_last4}` : ''}</p></td>
+                <td className="px-3 py-3">{t.client_id ? <a href={`#admin/clients/${t.client_id}`} onClick={e => e.stopPropagation()} className="-my-3 inline-block py-3 hover:underline">{[t.first_name, t.last_name].filter(Boolean).join(' ')}</a> : '—'}<p className="font-mono text-xs muted">{t.card_last4 ? `•••• ${t.card_last4}` : ''}</p></td>
                 <td className="px-3 py-3 text-right font-semibold tabular-nums">{money(t.amount)}</td>
                 <td className="px-3 py-3"><TxBadge st={t.status} />{t.decline_reason && <p className="mt-1 text-xs muted">{DECLINE[t.decline_reason] ?? t.decline_reason}</p>}</td>
-                <td className="px-3 py-3 text-xs muted tabular-nums">{t.available_at_auth != null ? <>{money(t.available_at_auth)} − {money(t.reserved_at_auth)} réservés</> : '—'}</td>
+                <td className="hidden px-3 py-3 text-xs muted tabular-nums xl:table-cell">{t.available_at_auth != null ? <>{money(t.available_at_auth)} − {money(t.reserved_at_auth)} réservés</> : '—'}</td>
                 <td className="px-3 py-3"><ChevronRight size={16} className="muted" /></td>
               </tr>
             ))}
@@ -370,8 +378,8 @@ function Transactions() {
         {!items && <div className="p-10 text-center muted">Chargement…</div>}
       </div>
       <div className="mt-4 flex justify-end gap-2">
-        <button className="btn-ghost !min-h-10" disabled={page === 0} onClick={() => setPage(p => p - 1)}>Plus récent</button>
-        <button className="btn-ghost !min-h-10" disabled={!more} onClick={() => setPage(p => p + 1)}>Plus ancien</button>
+        <button className="btn-ghost !min-h-11" disabled={page === 0} onClick={() => setPage(p => p - 1)}>Plus récent</button>
+        <button className="btn-ghost !min-h-11" disabled={!more} onClick={() => setPage(p => p + 1)}>Plus ancien</button>
       </div>
     </div>
   )
@@ -393,7 +401,7 @@ function TxDetail({ id }: { id: string }) {
   const avail = l ? Number(l.available_credit) : null
   return (
     <div>
-      <a href="#admin/transactions" className="mb-4 inline-flex items-center gap-2 text-sm font-semibold muted hover:underline"><ArrowLeft size={16} />Transactions</a>
+      <a href="#admin/transactions" className="mb-2 inline-flex min-h-11 items-center gap-2 text-sm font-semibold muted hover:underline"><ArrowLeft size={16} />Transactions</a>
       <Header eyebrow={t.id} title={`${money(t.amount)} chez ${mer?.data?.name || t.merchant_id}`}><span className="flex items-center gap-2">{t.is_test && <TestBadge />}<TxBadge st={t.status} /></span></Header>
       {t.is_test && <p className="mb-4 rounded-2xl bg-amber-50 p-3 text-sm font-semibold text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">Transaction TEST (paiement TWIST externe en mode test) : elle ne réserve pas le crédit réel et ne peut pas être reflétée comme un vrai achat.</p>}
       {msg && <p className="mb-4 rounded-2xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300" role="status">{msg}</p>}
@@ -416,7 +424,7 @@ function TxDetail({ id }: { id: string }) {
           <h2 className="h2 mb-3">Transaction</h2>
           <Dl rows={[
             ['Montant', money(t.amount)], ['Commande', t.order_id], ['Description', t.description],
-            ['Lien vers la commande', t.order_url ? <a href={t.order_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline">Ouvrir <ExternalLink size={14} /></a> : null],
+            ['Lien vers la commande', t.order_url ? <a href={t.order_url} target="_blank" rel="noreferrer" className="-my-3 inline-flex min-h-11 items-center gap-1 underline">Ouvrir <ExternalLink size={14} /></a> : null],
             ['Créée', fmtDate(t.created_at)], ['Autorisée (SMS + TWIST CODE)', fmtDate(t.authorized_at)],
             ['Décision', t.decided_at ? `${fmtDate(t.decided_at)} par ${t.decided_by_email ?? '—'}` : null], ['Note', t.decision_note],
             ['Motif du refus', t.decline_reason ? DECLINE[t.decline_reason] ?? t.decline_reason : null], ['Webhook au marchand', t.webhook_status],
@@ -438,7 +446,7 @@ function TxDetail({ id }: { id: string }) {
           <h2 className="h2 mb-3">Marchand</h2>
           <Dl rows={[
             ['Nom', mer?.data?.name ?? t.merchant_id],
-            ['Site', mer?.data?.url ? <a href={mer.data.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline">{mer.data.domain || mer.data.url} <ExternalLink size={14} /></a> : null],
+            ['Site', mer?.data?.url ? <a href={mer.data.url} target="_blank" rel="noreferrer" className="-my-3 inline-flex min-h-11 items-center gap-1 underline">{mer.data.domain || mer.data.url} <ExternalLink size={14} /></a> : null],
             ['Fiche marchand', <a href="#admin/marchands" className="underline">Marchands</a>], ['Clé API', mer?.api_key_hint], ['Webhook', mer?.webhook_url],
           ]} />
         </section>
@@ -529,13 +537,13 @@ function ClientMarketing({ c, notes, onSaved }: { c: Row; notes: Row[]; onSaved:
           <label className="flex items-center justify-between gap-3 rounded-2xl bg-plum-900/4 p-3 text-sm font-medium dark:bg-white/5">Accepte les courriels promotionnels<Toggle checked={email} onChange={v => { setEmail(v); save({ email: v }) }} label="Courriels promotionnels" /></label>
           <label className="flex items-center justify-between gap-3 rounded-2xl bg-plum-900/4 p-3 text-sm font-medium dark:bg-white/5">Accepte les SMS promotionnels<Toggle checked={sms} onChange={v => { setSms(v); save({ sms: v }) }} label="SMS promotionnels" /></label>
           <div className="flex items-center justify-between gap-3 rounded-2xl bg-plum-900/4 p-3 text-sm font-medium dark:bg-white/5">Langue
-            <select className="rounded-xl bg-white px-3 py-1.5 dark:bg-plum-950" value={lang} onChange={e => { setLang(e.target.value); save({ lang: e.target.value }) }} aria-label="Langue"><option value="fr">Français</option><option value="en">English</option></select>
+            <select className="min-h-11 rounded-xl bg-white px-3 text-base dark:bg-plum-950" value={lang} onChange={e => { setLang(e.target.value); save({ lang: e.target.value }) }} aria-label="Langue"><option value="fr">Français</option><option value="en">English</option></select>
           </div>
           <div>
             <p className="label">Étiquettes (segments)</p>
             <div className="flex flex-wrap gap-2">
-              {tags.map(x => <button key={x} className="inline-flex items-center gap-1 rounded-full bg-plum-100 px-3 py-1 text-xs font-semibold text-plum-800 dark:bg-white/10 dark:text-plum-100" onClick={() => { const n = tags.filter(y => y !== x); setTags(n); save({ tags: n }) }} aria-label={`Retirer ${x}`}><Tag size={12} />{x} ×</button>)}
-              <form onSubmit={e => { e.preventDefault(); addTag() }} className="flex gap-1"><input className="input !min-h-9 !py-1 text-sm" placeholder="vip, relance…" value={tag} onChange={e => setTag(e.target.value)} aria-label="Nouvelle étiquette" /><button className="btn-ghost !min-h-9">Ajouter</button></form>
+              {tags.map(x => <button key={x} className="inline-flex min-h-11 items-center gap-1 rounded-full bg-plum-100 px-3 text-xs font-semibold text-plum-800 dark:bg-white/10 dark:text-plum-100" onClick={() => { const n = tags.filter(y => y !== x); setTags(n); save({ tags: n }) }} aria-label={`Retirer ${x}`}><Tag size={12} />{x} ×</button>)}
+              <form onSubmit={e => { e.preventDefault(); addTag() }} className="flex gap-1"><input className="input !min-h-11 !py-1" placeholder="vip, relance…" value={tag} onChange={e => setTag(e.target.value)} aria-label="Nouvelle étiquette" /><button className="btn-ghost">Ajouter</button></form>
             </div>
           </div>
           <p className="text-xs muted">Ces préférences sont gardées dans la v2 et servent aux exports. Rien n’est écrit dans ActiveCampaign.</p>
@@ -546,7 +554,7 @@ function ClientMarketing({ c, notes, onSaved }: { c: Row; notes: Row[]; onSaved:
           {ac && !ac.available && <p className="text-sm muted">Pas de contact ActiveCampaign relié, ou synchro non configurée.</p>}
           {ac?.available && (
             <div className="grid gap-2 text-sm">
-              <a href={ac.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold underline">Ouvrir le contact dans ActiveCampaign <ExternalLink size={14} /></a>
+              <a href={ac.url} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 font-semibold underline">Ouvrir le contact dans ActiveCampaign <ExternalLink size={14} /></a>
               <Dl rows={[['Dernière ouverture', ac.lastOpen ? fmtDate(ac.lastOpen) : null], ['Dernier clic', ac.lastClick ? fmtDate(ac.lastClick) : null], ['Courriels reçus', ac.sent != null ? String(ac.sent) : null], ['Consentement SMS (AC)', ac.smsConsent != null ? String(ac.smsConsent) : null]]} />
               <p className="label mt-2">Étiquettes AC</p><div className="flex flex-wrap gap-1">{ac.tags.length ? ac.tags.map((x: string) => <Badge key={x} tone="gray">{x}</Badge>) : <span className="muted">aucune</span>}</div>
               <p className="label mt-2">Listes AC</p><ul className="grid gap-1">{ac.lists.map((x: Row) => <li key={x.id}>{x.name} <span className="muted">({x.status})</span></li>)}</ul>
@@ -599,10 +607,10 @@ function ClientDetail({ id, isSuper }: { id: string; isSuper: boolean }) {
   ]
   return (
     <div>
-      <a href="#admin/clients" className="mb-4 inline-flex items-center gap-2 text-sm font-semibold muted hover:underline"><ArrowLeft size={16} />Clients</a>
+      <a href="#admin/clients" className="mb-2 inline-flex min-h-11 items-center gap-2 text-sm font-semibold muted hover:underline"><ArrowLeft size={16} />Clients</a>
       <Header eyebrow={`Client #${c.id}`} title={name}>
         <div className="flex flex-wrap items-center gap-2">
-          <button className="btn-primary !min-h-10" onClick={impersonate}><Eye size={16} />Voir comme le client</button>{c.blocked ? <Badge tone="orange">Accès bloqué</Badge> : <Badge tone="green">Accès actif</Badge>}{c.has_password ? <Badge tone="plum">Mot de passe créé</Badge> : <Badge tone="gray">Connexion SMS seulement</Badge>}</div>
+          <button className="btn-primary !min-h-11" onClick={impersonate}><Eye size={16} />Voir comme le client</button>{c.blocked ? <Badge tone="orange">Accès bloqué</Badge> : <Badge tone="green">Accès actif</Badge>}{c.has_password ? <Badge tone="plum">Mot de passe créé</Badge> : <Badge tone="gray">Connexion SMS seulement</Badge>}</div>
       </Header>
       {msg && <p className="mb-4 rounded-2xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300" role="status">{msg}</p>}
       <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -632,7 +640,7 @@ function ClientDetail({ id, isSuper }: { id: string; isSuper: boolean }) {
             ['Limite', money(loan.credit_limit)], ['Disponible', money(loan.available_credit)], ['Solde', money(loan.balance)],
             ['En traitement', money(loan.processing_amount)], ['Dernier envoi du fournisseur', fmtDate(loan.source_updated_at)], ['Copié dans la base', fmtDate(loan.synced_at)],
           ]} /> : <Empty>Aucune carte reçue du fournisseur.</Empty>}
-          {loan?.raw && <button className="mt-3 text-sm font-semibold underline" onClick={() => setRaw(r => !r)}>{raw ? 'Masquer' : 'Voir'} les données brutes du fournisseur</button>}
+          {loan?.raw && <button className="mt-1 min-h-11 text-sm font-semibold underline" onClick={() => setRaw(r => !r)}>{raw ? 'Masquer' : 'Voir'} les données brutes du fournisseur</button>}
           {raw && <pre className="mt-3 max-h-80 overflow-auto rounded-2xl bg-plum-950 p-4 text-xs text-plum-50">{JSON.stringify(loan.raw, null, 2)}</pre>}
         </section>
       </div>
@@ -698,12 +706,12 @@ function Journal() {
     <div>
       <Header eyebrow="Admin" title="Journal des actions" />
       <div className="mb-4 flex flex-wrap gap-2" role="tablist">
-        {tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={type === k} onClick={() => { setType(k); setPage(0) }} className={`rounded-full px-4 py-2 text-sm font-semibold ${type === k ? 'bg-plum-800 text-white' : 'bg-plum-900/5 dark:bg-white/8'}`}>{l}</button>)}
+        {tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={type === k} onClick={() => { setType(k); setPage(0) }} className={`min-h-11 rounded-full px-4 text-sm font-semibold ${type === k ? 'bg-plum-800 text-white' : 'bg-plum-900/5 dark:bg-white/8'}`}>{l}</button>)}
       </div>
       <section className="surface p-5 sm:p-6">{items ? (items.length ? <ActivityList items={items} showClient /> : <Empty>Rien à afficher.</Empty>) : <p className="muted">Chargement…</p>}</section>
       <div className="mt-4 flex justify-end gap-2">
-        <button className="btn-ghost !min-h-10" disabled={page === 0} onClick={() => setPage(p => p - 1)}>Plus récent</button>
-        <button className="btn-ghost !min-h-10" disabled={!more} onClick={() => setPage(p => p + 1)}>Plus ancien</button>
+        <button className="btn-ghost !min-h-11" disabled={page === 0} onClick={() => setPage(p => p - 1)}>Plus récent</button>
+        <button className="btn-ghost !min-h-11" disabled={!more} onClick={() => setPage(p => p + 1)}>Plus ancien</button>
       </div>
     </div>
   )
@@ -767,28 +775,28 @@ function Merchants({ isSuper }: { isSuper: boolean }) {
         </div>
       )}
       {!!items?.length && items.length < codeMerchants.length && (
-        <p className="mb-4 text-sm muted">Dès qu’un marchand est dans la base, l’app n’affiche que ceux de la base. <button className="font-semibold underline" onClick={importCode}>Importer les marchands du code qui manquent</button></p>
+        <p className="mb-4 text-sm muted">Dès qu’un marchand est dans la base, l’app n’affiche que ceux de la base. <button className="min-h-11 font-semibold underline" onClick={importCode}>Importer les marchands du code qui manquent</button></p>
       )}
       {!!items?.length && (
         <>
           <p className="mb-3 flex items-center gap-2 text-sm muted"><GripVertical size={16} className="shrink-0" />Glissez une ligne par sa poignée pour changer l’ordre d’affichage dans l’app (ou utilisez les flèches). L’ordre est enregistré dès que vous relâchez.{savingOrder && <span className="font-semibold text-plum-600 dark:text-plum-200">Enregistrement…</span>}</p>
           <div className="surface overflow-x-auto">
-            <table className="w-full min-w-[820px] text-left text-sm">
-              <thead className="text-xs tracking-wide uppercase muted"><tr className="border-b border-plum-900/8 dark:border-white/8"><th className="w-12 py-3 pl-3"><span className="sr-only">Déplacer</span></th><th className="px-3 py-3">Ordre</th><th className="px-3 py-3">Marchand</th><th className="px-3 py-3">Catégorie</th><th className="px-3 py-3">Options</th><th className="px-3 py-3">En ligne</th><th /></tr></thead>
+            <table className="w-full min-w-[640px] text-left text-sm">
+              <thead className="text-xs tracking-wide uppercase muted"><tr className="border-b border-plum-900/8 dark:border-white/8"><th className="w-12 py-3 pl-3"><span className="sr-only">Déplacer</span></th><th className="px-3 py-3">Ordre</th><th className="px-3 py-3">Marchand</th><th className="hidden px-3 py-3 xl:table-cell">Catégorie</th><th className="px-3 py-3">Options</th><th className="px-3 py-3">En ligne</th><th /></tr></thead>
               <Reorder.Group as="tbody" axis="y" values={items} onReorder={setItems}>
                 {items.map((m, i) => (
                   <MerchantRow key={m.id} m={m} index={i} count={items.length}
                     onDragStart={() => { dragFrom.current = itemsRef.current }}
                     onDragEnd={() => { const from = dragFrom.current, cur = itemsRef.current; dragFrom.current = null; if (from && cur) saveOrder(cur, from) }}
                     onMove={d => move(i, d)}>
-                    <td className="px-3 py-3"><p className="font-semibold">{m.data.name}</p><a className="text-xs underline muted" href={m.data.url} target="_blank" rel="noreferrer">{m.data.domain || m.data.url}</a></td>
-                    <td className="px-3 py-3">{cat(m.data.category)}</td>
+                    <td className="px-3 py-3"><p className="font-semibold">{m.data.name}</p><a className="-my-3 inline-block py-3 text-xs underline muted" href={m.data.url} target="_blank" rel="noreferrer">{m.data.domain || m.data.url}</a></td>
+                    <td className="hidden px-3 py-3 xl:table-cell">{cat(m.data.category)}</td>
                     <td className="px-3 py-3"><div className="flex flex-wrap gap-1">{m.data.payment && <Badge tone="green">Paiement</Badge>}{m.data.perks && <Badge tone="orange">Avantages</Badge>}{!!m.data.offers?.length && <Badge tone="plum">{m.data.offers.length} offre{m.data.offers.length > 1 ? 's' : ''}</Badge>}{m.ext_enabled && <Badge tone="gray">Lien externe · test</Badge>}</div></td>
                     <td className="px-3 py-3"><Toggle checked={m.active} onChange={() => toggle(m)} label={` en ligne`} /></td>
                     <td className="px-3 py-3"><div className="flex justify-end gap-1">
-                      {isSuper && <button className={`grid h-9 w-9 place-items-center rounded-xl hover:bg-plum-900/5 ${(m as Row).api_key_hint ? 'text-emerald-600' : ''}`} aria-label={`Paiement TWIST et clé API de ${m.data.name}`} title={(m as Row).api_key_hint ? `Clé ${(m as Row).api_key_hint}` : 'Créer une clé API de paiement'} onClick={() => setKeyFor(m)}><KeySquare size={16} /></button>}
-                      <button className="grid h-9 w-9 place-items-center rounded-xl hover:bg-plum-900/5" aria-label={`Modifier ${m.data.name}`} onClick={() => setEdit({ row: m, data: { ...blankMerchant(), ...m.data } })}><Pencil size={16} /></button>
-                      {isSuper && <button className="grid h-9 w-9 place-items-center rounded-xl text-twist-magenta hover:bg-plum-900/5" aria-label={`Supprimer ${m.data.name}`} onClick={() => del(m)}><Trash2 size={16} /></button>}
+                      {isSuper && <button className={`grid h-11 w-11 place-items-center rounded-xl hover:bg-plum-900/5 ${(m as Row).api_key_hint ? 'text-emerald-600' : ''}`} aria-label={`Paiement TWIST et clé API de ${m.data.name}`} title={(m as Row).api_key_hint ? `Clé ${(m as Row).api_key_hint}` : 'Créer une clé API de paiement'} onClick={() => setKeyFor(m)}><KeySquare size={16} /></button>}
+                      <button className="grid h-11 w-11 place-items-center rounded-xl hover:bg-plum-900/5" aria-label={`Modifier ${m.data.name}`} onClick={() => setEdit({ row: m, data: { ...blankMerchant(), ...m.data } })}><Pencil size={16} /></button>
+                      {isSuper && <button className="grid h-11 w-11 place-items-center rounded-xl text-twist-magenta hover:bg-plum-900/5" aria-label={`Supprimer ${m.data.name}`} onClick={() => del(m)}><Trash2 size={16} /></button>}
                     </div></td>
                   </MerchantRow>
                 ))}
@@ -816,15 +824,15 @@ function MerchantRow({ m, index, count, onDragStart, onDragEnd, onMove, children
       <td className="py-3 pl-3">
         <button type="button" aria-label={`Glisser pour déplacer ${m.data.name}`} title="Glisser pour déplacer"
           onPointerDown={e => { e.preventDefault(); controls.start(e) }}
-          className={`grid h-10 w-9 touch-none place-items-center rounded-xl text-plum-900/40 hover:bg-plum-900/5 hover:text-plum-900 dark:text-white/40 dark:hover:text-white ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`}>
+          className={`grid h-11 w-11 touch-none place-items-center rounded-xl text-plum-900/40 hover:bg-plum-900/5 hover:text-plum-900 dark:text-white/40 dark:hover:text-white ${dragging ? 'cursor-grabbing' : 'cursor-grab'}`}>
           <GripVertical size={18} />
         </button>
       </td>
       <td className="px-3 py-3">
         <div className="flex items-center gap-1">
           <span className="w-6 text-right font-semibold tabular-nums">{index + 1}</span>
-          <button type="button" className="grid h-8 w-8 place-items-center rounded-lg hover:bg-plum-900/5 disabled:opacity-25" disabled={index === 0} aria-label={`Monter ${m.data.name}`} onClick={() => onMove(-1)}><ArrowUp size={15} /></button>
-          <button type="button" className="grid h-8 w-8 place-items-center rounded-lg hover:bg-plum-900/5 disabled:opacity-25" disabled={index === count - 1} aria-label={`Descendre ${m.data.name}`} onClick={() => onMove(1)}><ArrowDown size={15} /></button>
+          <button type="button" className="grid h-11 w-11 place-items-center rounded-lg hover:bg-plum-900/5 disabled:opacity-25" disabled={index === 0} aria-label={`Monter ${m.data.name}`} onClick={() => onMove(-1)}><ArrowUp size={15} /></button>
+          <button type="button" className="grid h-11 w-11 place-items-center rounded-lg hover:bg-plum-900/5 disabled:opacity-25" disabled={index === count - 1} aria-label={`Descendre ${m.data.name}`} onClick={() => onMove(1)}><ArrowDown size={15} /></button>
         </div>
       </td>
       {children}
@@ -879,7 +887,7 @@ function OffersEditor({ offers, onChange }: { offers: Offer[]; onChange: (o: Off
               <p className="flex items-center gap-2 text-sm font-semibold"><Tag size={15} />Offre {n}{expired && <Badge tone="gray">Expirée</Badge>}{!o.active && <Badge tone="gray">Désactivée</Badge>}</p>
               <div className="flex items-center gap-2">
                 <Toggle checked={o.active !== false} onChange={v => up(i, { active: v })} label={` offre ${n} active`} />
-                <button type="button" className="grid h-9 w-9 place-items-center rounded-xl text-twist-magenta hover:bg-plum-900/5" aria-label={`Retirer l’offre ${n}`} onClick={() => onChange(offers.filter((_, j) => j !== i))}><Trash2 size={16} /></button>
+                <button type="button" className="grid h-11 w-11 place-items-center rounded-xl text-twist-magenta hover:bg-plum-900/5" aria-label={`Retirer l’offre ${n}`} onClick={() => onChange(offers.filter((_, j) => j !== i))}><Trash2 size={16} /></button>
               </div>
             </div>
             <div><label htmlFor={`of${i}tf`} className="label">Titre (français)</label><input id={`of${i}tf`} className="input" maxLength={120} placeholder="15 % sur tout le site" value={o.title.fr} onChange={e => up(i, { title: { ...o.title, fr: e.target.value } })} /></div>
@@ -1007,7 +1015,7 @@ function Admins({ me }: { me: Admin }) {
               <td className="px-3 py-3">{a.role === 'super_admin' ? <Badge tone="plum">Super admin</Badge> : <Badge tone="gray">Admin</Badge>}</td>
               <td className="px-3 py-3">{a.disabled ? <Badge tone="orange">Désactivé</Badge> : <Badge tone="green">Actif</Badge>}</td>
               <td className="px-3 py-3 text-xs muted">{fmtDate(a.last_login_at)}</td>
-              <td className="px-3 py-3 text-right"><button className="grid h-9 w-9 place-items-center rounded-xl hover:bg-plum-900/5" aria-label={`Modifier ${a.email}`} onClick={() => setEdit({ id: a.id, email: a.email, name: a.name ?? '', role: a.role, disabled: a.disabled, password: '' })}><Pencil size={16} /></button></td>
+              <td className="px-3 py-3 text-right"><button className="grid h-11 w-11 place-items-center rounded-xl hover:bg-plum-900/5" aria-label={`Modifier ${a.email}`} onClick={() => setEdit({ id: a.id, email: a.email, name: a.name ?? '', role: a.role, disabled: a.disabled, password: '' })}><Pencil size={16} /></button></td>
             </tr>
           ))}</tbody>
         </table>

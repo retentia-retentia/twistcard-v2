@@ -23,7 +23,7 @@ export function Modal({ open, onClose, title, children, wide = false }:
             className={`relative max-h-[92dvh] w-full overflow-y-auto rounded-t-4xl bg-white p-6 pb-[max(24px,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-4xl dark:bg-plum-900 ${wide ? 'sm:max-w-2xl' : 'sm:max-w-md'}`}>
             <div className="mb-4 flex items-start justify-between gap-4">
               <h2 className="h2">{title}</h2>
-              <button onClick={onClose} className="btn-ghost !min-h-10 !w-10 !rounded-full !p-0" aria-label={t('Fermer', 'Close')}><X size={18} /></button>
+              <button onClick={onClose} className="btn-ghost !min-h-11 !w-11 !rounded-full !p-0" aria-label={t('Fermer', 'Close')}><X size={18} /></button>
             </div>
             {children}
           </motion.div>
@@ -73,8 +73,10 @@ export function InfoPop({ children, label }: { children: ReactNode; label?: stri
 export function Toggle({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
     <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}
-      className={`relative h-7 w-12 shrink-0 rounded-full transition ${checked ? 'bg-twist-orange' : 'bg-plum-900/15 dark:bg-white/15'}`}>
-      <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${checked ? 'left-6' : 'left-1'}`} />
+      className="-my-2 grid h-11 w-14 shrink-0 touch-manipulation place-items-center rounded-full">
+      <span className={`relative h-7 w-12 rounded-full transition ${checked ? 'bg-twist-orange' : 'bg-plum-900/15 dark:bg-white/15'}`}>
+        <span className={`absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all ${checked ? 'left-6' : 'left-1'}`} />
+      </span>
     </button>
   )
 }

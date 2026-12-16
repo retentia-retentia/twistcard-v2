@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
-import { AdminApp } from './admin/Admin'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+// L'admin est chargé à part (fichier séparé) : les clients ne le téléchargent jamais.
+const AdminApp = lazy(() => import('./admin/Admin').then(m => ({ default: m.AdminApp })))
+const Spinner = () => <div className="grid min-h-dvh place-items-center"><span className="h-8 w-8 animate-spin rounded-full border-2 border-twist-orange border-t-transparent" /></div>
 import { Checkout } from './pay/Checkout'
 import { ExternalCheckout, parseExtHash } from './pay/ExternalCheckout'
 import { AppProvider, useApp } from './app-state'
@@ -50,6 +52,6 @@ export default function App() {
   }, [])
   if (pay) return <Checkout id={pay} />
   if (ext) return <ExternalCheckout p={ext} />
-  if (admin) return <AdminApp />
+  if (admin) return <Suspense fallback={<Spinner />}><AdminApp /></Suspense>
   return <AppProvider><Router /></AppProvider>
 }
