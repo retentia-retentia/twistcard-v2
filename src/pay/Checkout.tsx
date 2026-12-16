@@ -1,4 +1,4 @@
-import { CheckCircle2, Clock, Lock, ShieldCheck, XCircle } from 'lucide-react'
+import { CheckCircle2, Clock, FlaskConical, Lock, ShieldCheck, XCircle } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Logo } from '../components/Logo'
 import { CodeInput } from '../components/ui'
@@ -6,8 +6,30 @@ import { api } from '../data'
 
 type Tx = {
   id: string; status: string; amount: number; currency: string; order_id?: string; description?: string
-  merchant: { id: string; name?: string; url?: string }; decline_reason?: string | null; expires_at: string
+  merchant: { id: string; name?: string; url?: string; color?: string | null; ink?: string | null }; decline_reason?: string | null; expires_at: string
   return_url?: string | null; cancel_url?: string | null; phone_last4?: string | null
+  /** Transaction de test (paiement TWIST externe en mode test) : rien n'est prélevé ni réservé. */
+  test?: boolean
+  /** Créée par un lien de paiement externe (#payer-ext/…) */
+  external?: boolean
+}
+
+/** Bandeau affiché sur toute page de paiement en mode test. */
+export function TestBanner() {
+  return (
+    <p role="note" className="flex items-center justify-center gap-2 bg-amber-300 px-4 py-2.5 text-center text-sm font-extrabold tracking-wide text-amber-950">
+      <FlaskConical size={16} className="shrink-0" />MODE TEST — aucun montant ne sera prélevé
+    </p>
+  )
+}
+
+/** En-tête aux couleurs du marchand (lien de paiement externe). */
+export function MerchantBand({ name, color, ink }: { name: string; color?: string | null; ink?: string | null }) {
+  return (
+    <div className="mt-6 flex items-center gap-3 rounded-2xl p-4 ring-1 ring-black/5" style={{ background: color || '#ffffff', color: ink || '#1c1c1c' }}>
+      <span className="text-lg leading-tight font-extrabold tracking-tight">{name}</span>
+    </div>
+  )
 }
 const money = (n: number) => new Intl.NumberFormat('fr-CA', { style: 'currency', currency: 'CAD' }).format(n)
 const REASONS: Record<string, string> = {
@@ -15,6 +37,7 @@ const REASONS: Record<string, string> = {
   card_inactive: 'Cette carte n’est pas active.',
   too_many_attempts: 'Trop d’essais. Le paiement a été annulé par sécurité.',
   admin: 'Le paiement a été refusé.',
+  replaced: 'Ce lien a été remplacé par un plus récent pour la même commande.',
 }
 
 /** Page de paiement TWIST hébergée : le marchand ne voit jamais la carte, le TWIST CODE ni le code SMS. */
@@ -57,15 +80,20 @@ export function Checkout({ id }: { id: string }) {
 
   const step = !tx ? 'none' : tx.status === 'created' || (tx.status === 'otp_sent' && !phone4) ? 'card' : tx.status === 'otp_sent' ? 'otp' : 'done'
   return (
-    <div className="grid min-h-dvh place-items-center bg-plum-800 p-4">
+    <div className="flex min-h-dvh flex-col bg-plum-800">
+      {tx?.test && <TestBanner />}
+      <div className="grid flex-1 place-items-center p-4">
       <main className="surface w-full max-w-md p-6 sm:p-8">
         <div className="flex items-center justify-between"><Logo width={128} /><span className="flex items-center gap-1 text-xs font-semibold muted"><Lock size={14} />Paiement sécurisé</span></div>
         {!tx && <p className="mt-8 text-center muted">{err || 'Chargement…'}</p>}
         {tx && (
           <>
-            <div className="mt-6 rounded-2xl bg-plum-900/4 p-4 dark:bg-white/5">
-              <p className="text-sm muted">{tx.merchant.name || tx.merchant.id}{tx.order_id ? ` · commande ${tx.order_id}` : ''}</p>
-              <p className="text-3xl font-extrabold tabular-nums tracking-tight">{money(tx.amount)}</p>
+            {tx.external && <MerchantBand name={tx.merchant.name || tx.merchant.id} color={tx.merchant.color} ink={tx.merchant.ink} />}
+            <div className={`${tx.external ? 'mt-3' : 'mt-6'} rounded-2xl bg-plum-900/4 p-4 dark:bg-white/5`}>
+              {tx.external
+                ? <dl className="grid grid-cols-[auto_1fr] items-baseline gap-x-4 gap-y-1"><dt className="text-sm muted">Commande</dt><dd className="font-mono font-semibold break-all">{tx.order_id}</dd><dt className="text-sm muted">Montant</dt><dd className="text-3xl font-extrabold tabular-nums tracking-tight">{money(tx.amount)}</dd></dl>
+                : <><p className="text-sm muted">{tx.merchant.name || tx.merchant.id}{tx.order_id ? ` · commande ${tx.order_id}` : ''}</p>
+                  <p className="text-3xl font-extrabold tabular-nums tracking-tight">{money(tx.amount)}</p></>}
               {tx.description && <p className="mt-1 text-sm muted">{tx.description}</p>}
             </div>
 
@@ -95,7 +123,7 @@ export function Checkout({ id }: { id: string }) {
 
             {step === 'done' && (
               <div className="mt-6 grid gap-3 text-center">
-                {tx.status === 'pending_approval' && <><Clock className="mx-auto text-twist-orange" size={40} /><h1 className="h2">Paiement autorisé, en attente d’approbation</h1><p className="text-sm muted">Le montant est réservé sur votre carte. {tx.merchant.name || 'Le marchand'} recevra la confirmation dès l’approbation par TWIST.</p></>}
+                {tx.status === 'pending_approval' && <><Clock className="mx-auto text-twist-orange" size={40} /><h1 className="h2">Paiement autorisé, en attente d’approbation</h1><p className="text-sm muted">{tx.test ? 'Mode test : aucun montant n’a été réservé ni prélevé. Le marchand reçoit le résultat comme pour un vrai paiement.' : <>Le montant est réservé sur votre carte. {tx.merchant.name || 'Le marchand'} recevra la confirmation dès l’approbation par TWIST.</>}</p></>}
                 {(tx.status === 'approved' || tx.status === 'settled') && <><CheckCircle2 className="mx-auto text-emerald-600" size={40} /><h1 className="h2">Paiement approuvé</h1></>}
                 {(tx.status === 'declined' || tx.status === 'expired' || tx.status === 'cancelled') && <><XCircle className="mx-auto text-twist-magenta" size={40} /><h1 className="h2">{tx.status === 'expired' ? 'Ce lien de paiement a expiré' : 'Paiement refusé'}</h1><p className="text-sm muted">{REASONS[tx.decline_reason || ''] || 'Aucun montant n’a été réservé.'}</p></>}
                 {tx.return_url && <a href={tx.return_url} className="btn-primary mt-3 w-full">Retourner chez {tx.merchant.name || 'le marchand'}</a>}
@@ -104,6 +132,7 @@ export function Checkout({ id }: { id: string }) {
           </>
         )}
       </main>
+      </div>
     </div>
   )
 }

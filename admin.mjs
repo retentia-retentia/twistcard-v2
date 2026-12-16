@@ -34,7 +34,23 @@ function safeMerchant(d) {
   if (d.logo && (typeof d.logo !== 'string' || !/^\s*<svg[\s>]/i.test(d.logo) || /<script|<foreignObject|\son\w+\s*=|javascript:/i.test(d.logo))) delete d.logo;
   if (d.logoUrl && !/^https:\/\/[^\s"'<>]+$/i.test(String(d.logoUrl))) delete d.logoUrl;
   if (d.url && !/^https?:\/\/[^\s"'<>]+$/i.test(String(d.url))) d.url = '';
+  d.offers = safeOffers(d.offers);
+  if (!d.offers.length) delete d.offers;
   return d;
+}
+/** Offres du marchand : 0 à 20, champs bornés, liens https seulement, date de fin AAAA-MM-JJ. */
+function safeOffers(list) {
+  if (!Array.isArray(list)) return [];
+  const txt = (v, max) => ({ fr: cleanStr(v?.fr, max).trim(), en: cleanStr(v?.en, max).trim() });
+  return list.slice(0, 20).map((o, i) => ({
+    id: cleanStr(o?.id, 40).replace(/[^\w-]/g, '') || `o${Date.now().toString(36)}${i}`,
+    title: txt(o?.title, 120),
+    text: txt(o?.text, 400),
+    code: cleanStr(o?.code, 40).trim() || undefined,
+    url: /^https:\/\/[^\s"'<>]+$/i.test(String(o?.url || '')) ? cleanStr(o.url, 500) : undefined,
+    ends: /^\d{4}-\d{2}-\d{2}$/.test(String(o?.ends || '')) ? String(o.ends) : undefined,
+    active: o?.active !== false,
+  })).filter(o => o.title.fr || o.title.en);
 }
 
 
@@ -193,7 +209,7 @@ export async function handleAdmin(req, res, url, ip) {
       (select count(*) from audit where event='password_fail' and at > now() - interval '24 hours')::int fails_24h,
       (select count(*) from merchants where active)::int merchants,
       (select count(*) from pay_tx where status='pending_approval')::int tx_pending,
-      (select coalesce(sum(amount),0)::float from pay_tx where status = any('{pending_approval,approved}'))::float reserved_total`)).rows[0];
+      (select coalesce(sum(amount),0)::float from pay_tx where status = any('{pending_approval,approved}') and not is_test)::float reserved_total`)).rows[0];
     return json(res, 200, r);
   }
 
@@ -249,6 +265,17 @@ export async function handleAdmin(req, res, url, ip) {
     log(null, 'admin_merchant_key', { merchant: mer.id, hint: k.hint });
     return json(res, 200, { api_key: k.key, signing_secret: k.secret, hint: k.hint });
   }
+  /* ---- paiement TWIST externe d'un marchand (super admin). Mode test seulement pour l'instant. ---- */
+  if ((m = p.match(/^\/api\/admin\/merchants\/([a-z0-9-]+)\/external$/)) && req.method === 'POST') {
+    if (!isSuper) return deny();
+    const body = await readBody(req);
+    const mode = body.mode === 'live' ? 'live' : 'test';
+    if (mode === 'live') return json(res, 400, { error: 'live_disabled' });
+    const r = await pool.query('update merchants set ext_enabled=$2, ext_mode=$3 where id=$1 returning id', [m[1], body.enabled === true, mode]);
+    if (!r.rowCount) return json(res, 404, { error: 'not_found' });
+    log(null, 'admin_merchant_external', { merchant: m[1], enabled: body.enabled === true, mode });
+    return json(res, 200, { ok: true, enabled: body.enabled === true, mode });
+  }
   if ((m = p.match(/^\/api\/admin\/merchants\/([a-z0-9-]+)\/api-key\/revoke$/)) && req.method === 'POST') {
     if (!isSuper) return deny();
     await pool.query('update merchants set api_key_hash=null, api_key_hint=null, signing_secret=null where id=$1', [m[1]]);
@@ -261,7 +288,7 @@ export async function handleAdmin(req, res, url, ip) {
     const st = cleanStr(q.get('status'), 30);
     const page = Math.max(0, Number(q.get('page')) || 0);
     const r = await pool.query(`select t.id, t.status, t.amount, t.currency, t.order_id, t.order_url, t.merchant_id, t.card_last4, t.created_at, t.authorized_at, t.decided_at, t.decline_reason,
-        t.available_at_auth, t.reserved_at_auth, mer.data->>'name' merchant_name, mer.data->>'url' merchant_url, c.id client_id, c.first_name, c.last_name
+        t.available_at_auth, t.reserved_at_auth, t.is_test, t.source, mer.data->>'name' merchant_name, mer.data->>'url' merchant_url, c.id client_id, c.first_name, c.last_name
       from pay_tx t left join merchants mer on mer.id=t.merchant_id left join clients c on c.id=t.client_id
       where ($1 = '' and t.status not in ('created','expired')) or t.status = $1 or ($1 = 'all')
       order by coalesce(t.authorized_at, t.created_at) desc limit ${PAGE + 1} offset $2`, [st, page * PAGE]);
@@ -284,6 +311,8 @@ export async function handleAdmin(req, res, url, ip) {
     const [id, action] = [m[1], m[2]];
     const from = { approve: ['pending_approval'], decline: ['pending_approval'], settle: ['approved'], release: ['approved'] }[action];
     const to = { approve: 'approved', decline: 'declined', settle: 'settled', release: 'cancelled' }[action];
+    // Une transaction TEST (paiement externe en mode test) ne peut jamais être « reflétée » comme un vrai achat.
+    if (action === 'settle' && (await pool.query('select is_test from pay_tx where id=$1', [id])).rows[0]?.is_test) return json(res, 409, { error: 'test' });
     const r = await pool.query(`update pay_tx set status=$2, decided_at=case when $3 in ('approve','decline') then now() else decided_at end,
         decided_by=case when $3 in ('approve','decline') then $4 else decided_by end, decision_note=coalesce($5, decision_note),
         decline_reason=case when $3='decline' then 'admin' else decline_reason end, settled_at=case when $3 in ('settle','release') then now() else settled_at end
@@ -365,8 +394,8 @@ export async function handleAdmin(req, res, url, ip) {
     const stats = (await pool.query(`select
         (select count(*) from audit where client_id=$1 and event like 'login%')::int logins,
         (select count(*) from audit where client_id=$1 and event='twist_code_shown')::int codes,
-        (select count(*) from pay_tx where client_id=$1 and status in ('approved','settled'))::int purchases,
-        (select coalesce(sum(amount),0)::float from pay_tx where client_id=$1 and status in ('approved','settled')) spent`, [id])).rows[0];
+        (select count(*) from pay_tx where client_id=$1 and status in ('approved','settled') and not is_test)::int purchases,
+        (select coalesce(sum(amount),0)::float from pay_tx where client_id=$1 and status in ('approved','settled') and not is_test) spent`, [id])).rows[0];
     log(id, 'admin_view_client');
     return json(res, 200, { client: c, loans, sessions, activity, tx, notes, reserved, stats, cardActive: loans[0] ? cardIsActive(loans[0].card_state, c.ac_fields) : null });
   }
@@ -419,7 +448,7 @@ export async function handleAdmin(req, res, url, ip) {
 
   /* ---- marchands ---- */
   if (req.method === 'GET' && p === '/api/admin/merchants') {
-    const r = await pool.query('select id, data, active, sort, updated_at, api_key_hint, webhook_url from merchants order by sort, id');
+    const r = await pool.query('select id, data, active, sort, updated_at, api_key_hint, webhook_url, ext_enabled, ext_mode, (signing_secret is not null) has_secret from merchants order by sort, id');
     return json(res, 200, { items: r.rows });
   }
   if (req.method === 'POST' && p === '/api/admin/merchants/import') {

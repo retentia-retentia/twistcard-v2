@@ -87,6 +87,19 @@ export type Merchant = {
   logoUrl?: string
   /** Nombre de produits au catalogue */
   products?: number
+  /** Offres du marchand, gérées dans l'admin */
+  offers?: Offer[]
+}
+
+export type Offer = {
+  id: string; title: { fr: string; en: string }; text?: { fr: string; en: string }
+  code?: string; url?: string; /** AAAA-MM-JJ, dernier jour inclus */ ends?: string; active?: boolean
+}
+
+/** Offres actives et non expirées (la date de fin est incluse). */
+export function activeOffers(m: Merchant): Offer[] {
+  const today = new Date().toLocaleDateString('en-CA')
+  return (m.offers ?? []).filter(o => o.active !== false && (o.title?.fr || o.title?.en) && (!o.ends || o.ends >= today))
 }
 
 /** Les 8 boutiques en ligne (projet Vercel shophubgroup). Adresses à garder identiques à SHOP_HOSTS dans pay.mjs. */

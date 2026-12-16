@@ -1,8 +1,8 @@
 // Espace admin TWIST : #admin, #admin/clients, #admin/clients/<id>, #admin/journal, #admin/marchands, #admin/admins
-import { Activity, ArrowDown, ArrowLeft, ArrowUp, Eye, GripVertical, ExternalLink, Download, KeySquare, Receipt, Tag, Ban, CheckCircle2, ChevronRight, CreditCard, KeyRound, LayoutDashboard, LogOut, Pencil, Plus, RefreshCw, Search, ShieldCheck, Store, Trash2, UserCog, Users } from 'lucide-react'
+import { Activity, AlertTriangle, ArrowDown, Copy, Link2, ArrowLeft, ArrowUp, Eye, GripVertical, ExternalLink, Download, KeySquare, Receipt, Tag, Ban, CheckCircle2, ChevronRight, CreditCard, KeyRound, LayoutDashboard, LogOut, Pencil, Plus, RefreshCw, Search, ShieldCheck, Store, Trash2, UserCog, Users } from 'lucide-react'
 import { Reorder, useDragControls } from 'framer-motion'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { api, categories, merchants as codeMerchants, type Merchant } from '../data'
+import { api, categories, merchants as codeMerchants, type Merchant, type Offer } from '../data'
 import { Logo } from '../components/Logo'
 import { Badge, Modal, Toggle } from '../components/ui'
 
@@ -31,6 +31,8 @@ const EVENTS: Record<string, { fr: string; tone: 'plum' | 'orange' | 'green' | '
   admin_reset_password: { fr: 'Mot de passe réinitialisé par un admin', tone: 'orange' },
   admin_merchant_save: { fr: 'Marchand enregistré', tone: 'plum' },
   admin_merchant_delete: { fr: 'Marchand supprimé', tone: 'orange' },
+  admin_merchant_external: { fr: 'Paiement TWIST externe modifié', tone: 'plum' },
+  pay_ext_refused: { fr: 'Lien de paiement externe refusé', tone: 'gray' },
   admin_merchants_order: { fr: 'Ordre des marchands modifié', tone: 'gray' },
   admin_impersonate_start: { fr: 'Vue « comme le client » ouverte', tone: 'orange' },
   admin_impersonate_end: { fr: 'Vue « comme le client » fermée', tone: 'gray' },
@@ -327,6 +329,8 @@ const TX_STATUS: Record<string, { fr: string; tone: 'plum' | 'orange' | 'green' 
 const DECLINE: Record<string, string> = { insufficient_credit: 'crédit insuffisant', card_inactive: 'carte inactive', too_many_attempts: 'trop d’essais', admin: 'refusée par un admin', card: 'carte invalide', otp: 'code SMS invalide', twist_code: 'TWIST CODE invalide' }
 const TxBadge = ({ st }: { st: string }) => <Badge tone={TX_STATUS[st]?.tone ?? 'gray'}>{TX_STATUS[st]?.fr ?? st}</Badge>
 
+const TestBadge = () => <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[11px] font-extrabold tracking-wide text-amber-950">TEST</span>
+
 function Transactions() {
   const [st, setSt] = useState('pending_approval')
   const [items, setItems] = useState<Row[] | null>(null)
@@ -352,7 +356,7 @@ function Transactions() {
             {items?.map(t => (
               <tr key={t.id} className="cursor-pointer border-b border-plum-900/6 last:border-0 hover:bg-plum-50/60 dark:border-white/6 dark:hover:bg-white/4" onClick={() => { location.hash = `admin/transactions/${t.id}` }}>
                 <td className="px-5 py-3 text-xs muted">{fmtDate(t.authorized_at || t.created_at)}</td>
-                <td className="px-3 py-3"><p className="font-semibold">{t.merchant_name || t.merchant_id}</p><p className="text-xs muted">{t.order_id ? `Commande ${t.order_id}` : '—'}</p></td>
+                <td className="px-3 py-3"><p className="flex items-center gap-2 font-semibold">{t.merchant_name || t.merchant_id}{t.is_test && <TestBadge />}</p><p className="text-xs muted">{t.order_id ? `Commande ${t.order_id}` : '—'}{t.source && t.source !== 'api' ? ' · lien externe' : ''}</p></td>
                 <td className="px-3 py-3">{t.client_id ? <a href={`#admin/clients/${t.client_id}`} onClick={e => e.stopPropagation()} className="hover:underline">{[t.first_name, t.last_name].filter(Boolean).join(' ')}</a> : '—'}<p className="font-mono text-xs muted">{t.card_last4 ? `•••• ${t.card_last4}` : ''}</p></td>
                 <td className="px-3 py-3 text-right font-semibold tabular-nums">{money(t.amount)}</td>
                 <td className="px-3 py-3"><TxBadge st={t.status} />{t.decline_reason && <p className="mt-1 text-xs muted">{DECLINE[t.decline_reason] ?? t.decline_reason}</p>}</td>
@@ -390,7 +394,8 @@ function TxDetail({ id }: { id: string }) {
   return (
     <div>
       <a href="#admin/transactions" className="mb-4 inline-flex items-center gap-2 text-sm font-semibold muted hover:underline"><ArrowLeft size={16} />Transactions</a>
-      <Header eyebrow={t.id} title={`${money(t.amount)} chez ${mer?.data?.name || t.merchant_id}`}><TxBadge st={t.status} /></Header>
+      <Header eyebrow={t.id} title={`${money(t.amount)} chez ${mer?.data?.name || t.merchant_id}`}><span className="flex items-center gap-2">{t.is_test && <TestBadge />}<TxBadge st={t.status} /></span></Header>
+      {t.is_test && <p className="mb-4 rounded-2xl bg-amber-50 p-3 text-sm font-semibold text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">Transaction TEST (paiement TWIST externe en mode test) : elle ne réserve pas le crédit réel et ne peut pas être reflétée comme un vrai achat.</p>}
       {msg && <p className="mb-4 rounded-2xl bg-emerald-50 p-3 text-sm font-semibold text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-300" role="status">{msg}</p>}
       {(t.status === 'pending_approval' || t.status === 'approved') && (
         <section className="surface mb-6 p-5 sm:p-6">
@@ -402,7 +407,7 @@ function TxDetail({ id }: { id: string }) {
           <input id="txn" className="input" value={note} onChange={e => setNote(e.target.value)} />
           <div className="mt-4 flex flex-wrap gap-2">
             {t.status === 'pending_approval' && <><button className="btn-primary" disabled={!!busy} onClick={() => act('approve')}><CheckCircle2 size={16} />Approuver</button><button className="btn-dark" disabled={!!busy} onClick={() => act('decline')}><Ban size={16} />Refuser</button></>}
-            {t.status === 'approved' && <><button className="btn-primary" disabled={!!busy} onClick={() => act('settle')}>Reflétée par le fournisseur</button><button className="btn-ghost" disabled={!!busy} onClick={() => act('release')}>Libérer la réserve (annulée)</button></>}
+            {t.status === 'approved' && <>{!t.is_test && <button className="btn-primary" disabled={!!busy} onClick={() => act('settle')}>Reflétée par le fournisseur</button>}<button className="btn-ghost" disabled={!!busy} onClick={() => act('release')}>Libérer la réserve (annulée)</button></>}
           </div>
         </section>
       )}
@@ -465,6 +470,7 @@ function MerchantKey({ m, onClose }: { m: MRow & { api_key_hint?: string; webhoo
         <p>Clé actuelle : <span className="font-mono">{m.api_key_hint || 'aucune'}</span></p>
         <div><label htmlFor="wh" className="label">Webhook (optionnel) : adresse avisée à chaque changement d’état</label><input id="wh" className="input" placeholder="https://boutique.ca/twist/webhook" value={hook} onChange={e => setHook(e.target.value)} /></div>
         {msg && <p role="status" className="font-semibold">{msg}</p>}
+        <ExternalPay m={m} />
         {res && (
           <div className="rounded-2xl bg-amber-50 p-4 dark:bg-amber-500/10">
             <p className="font-semibold">Copiez ces valeurs maintenant : elles ne seront plus affichées.</p>
@@ -704,7 +710,7 @@ function Journal() {
 }
 
 /* ---------------- Marchands ---------------- */
-type MRow = { id: string; data: Merchant; active: boolean; sort: number; updated_at: string }
+type MRow = { id: string; data: Merchant; active: boolean; sort: number; updated_at: string; ext_enabled?: boolean; ext_mode?: string; has_secret?: boolean }
 const blankMerchant = (): Merchant => ({ id: '', name: '', domain: '', url: 'https://', category: 'mode', payment: true, perks: true, color: '#ffffff', ink: '#1c1c1c', short: { fr: '', en: '' }, description: '' })
 
 function Merchants({ isSuper }: { isSuper: boolean }) {
@@ -777,7 +783,7 @@ function Merchants({ isSuper }: { isSuper: boolean }) {
                     onMove={d => move(i, d)}>
                     <td className="px-3 py-3"><p className="font-semibold">{m.data.name}</p><a className="text-xs underline muted" href={m.data.url} target="_blank" rel="noreferrer">{m.data.domain || m.data.url}</a></td>
                     <td className="px-3 py-3">{cat(m.data.category)}</td>
-                    <td className="px-3 py-3"><div className="flex flex-wrap gap-1">{m.data.payment && <Badge tone="green">Paiement</Badge>}{m.data.perks && <Badge tone="orange">Avantages</Badge>}</div></td>
+                    <td className="px-3 py-3"><div className="flex flex-wrap gap-1">{m.data.payment && <Badge tone="green">Paiement</Badge>}{m.data.perks && <Badge tone="orange">Avantages</Badge>}{!!m.data.offers?.length && <Badge tone="plum">{m.data.offers.length} offre{m.data.offers.length > 1 ? 's' : ''}</Badge>}{m.ext_enabled && <Badge tone="gray">Lien externe · test</Badge>}</div></td>
                     <td className="px-3 py-3"><Toggle checked={m.active} onChange={() => toggle(m)} label={` en ligne`} /></td>
                     <td className="px-3 py-3"><div className="flex justify-end gap-1">
                       {isSuper && <button className={`grid h-9 w-9 place-items-center rounded-xl hover:bg-plum-900/5 ${(m as Row).api_key_hint ? 'text-emerald-600' : ''}`} aria-label={`Paiement TWIST et clé API de ${m.data.name}`} title={(m as Row).api_key_hint ? `Clé ${(m as Row).api_key_hint}` : 'Créer une clé API de paiement'} onClick={() => setKeyFor(m)}><KeySquare size={16} /></button>}
@@ -848,9 +854,130 @@ function MerchantForm({ init, onClose, onSave }: { init: { row: Partial<MRow>; d
         <label className="flex items-center justify-between gap-3 rounded-2xl bg-plum-900/4 p-3 text-sm font-medium dark:bg-white/5">Offre des avantages<Toggle checked={d.perks} onChange={v => set('perks', v)} label="Avantages" /></label>
         <label className="flex items-center justify-between gap-3 rounded-2xl bg-plum-900/4 p-3 text-sm font-medium dark:bg-white/5">En ligne dans l’app<Toggle checked={active} onChange={setActive} label="En ligne" /></label>
         <p className="self-center text-sm muted">L’ordre d’affichage se change en glissant la ligne dans la liste des marchands.</p>
+        <OffersEditor offers={d.offers ?? []} onChange={o => set('offers', o)} />
         <div className="flex items-end justify-end gap-2 sm:col-span-2"><button type="button" className="btn-ghost" onClick={onClose}>Annuler</button><button className="btn-primary" disabled={!valid}>Enregistrer</button></div>
       </form>
     </Modal>
+  )
+}
+
+/** Offres du marchand (0 à 20) : affichées dans l'app sur la fiche du marchand, avec un badge « Offre » sur la tuile. */
+const blankOffer = (): Offer => ({ id: 'of_' + Math.random().toString(36).slice(2, 10), title: { fr: '', en: '' }, text: { fr: '', en: '' }, code: '', url: '', ends: '', active: true })
+function OffersEditor({ offers, onChange }: { offers: Offer[]; onChange: (o: Offer[]) => void }) {
+  const today = new Date().toLocaleDateString('en-CA')
+  const up = (i: number, p: Partial<Offer>) => onChange(offers.map((o, j) => j === i ? { ...o, ...p } : o))
+  return (
+    <fieldset className="grid gap-3 rounded-2xl border border-plum-900/10 p-4 sm:col-span-2 dark:border-white/10">
+      <legend className="px-1 font-semibold">Offres du marchand</legend>
+      <p className="-mt-1 text-sm muted">Optionnel. Les offres actives et non expirées s’affichent sur la fiche du marchand dans l’app, avec un badge « Offre » sur sa tuile.</p>
+      {offers.map((o, i) => {
+        const expired = !!o.ends && o.ends < today
+        const n = i + 1
+        return (
+          <div key={o.id} className="grid gap-3 rounded-2xl bg-plum-900/4 p-3 sm:grid-cols-2 dark:bg-white/5">
+            <div className="flex items-center justify-between gap-2 sm:col-span-2">
+              <p className="flex items-center gap-2 text-sm font-semibold"><Tag size={15} />Offre {n}{expired && <Badge tone="gray">Expirée</Badge>}{!o.active && <Badge tone="gray">Désactivée</Badge>}</p>
+              <div className="flex items-center gap-2">
+                <Toggle checked={o.active !== false} onChange={v => up(i, { active: v })} label={` offre ${n} active`} />
+                <button type="button" className="grid h-9 w-9 place-items-center rounded-xl text-twist-magenta hover:bg-plum-900/5" aria-label={`Retirer l’offre ${n}`} onClick={() => onChange(offers.filter((_, j) => j !== i))}><Trash2 size={16} /></button>
+              </div>
+            </div>
+            <div><label htmlFor={`of${i}tf`} className="label">Titre (français)</label><input id={`of${i}tf`} className="input" maxLength={120} placeholder="15 % sur tout le site" value={o.title.fr} onChange={e => up(i, { title: { ...o.title, fr: e.target.value } })} /></div>
+            <div><label htmlFor={`of${i}te`} className="label">Titre (anglais)</label><input id={`of${i}te`} className="input" maxLength={120} placeholder="15% off sitewide" value={o.title.en} onChange={e => up(i, { title: { ...o.title, en: e.target.value } })} /></div>
+            <div><label htmlFor={`of${i}df`} className="label">Description courte (français)</label><textarea id={`of${i}df`} rows={2} maxLength={400} className="input py-2" value={o.text?.fr ?? ''} onChange={e => up(i, { text: { fr: e.target.value, en: o.text?.en ?? '' } })} /></div>
+            <div><label htmlFor={`of${i}de`} className="label">Description courte (anglais)</label><textarea id={`of${i}de`} rows={2} maxLength={400} className="input py-2" value={o.text?.en ?? ''} onChange={e => up(i, { text: { fr: o.text?.fr ?? '', en: e.target.value } })} /></div>
+            <div><label htmlFor={`of${i}c`} className="label">Code promo (optionnel)</label><input id={`of${i}c`} className="input font-mono uppercase" maxLength={40} value={o.code ?? ''} onChange={e => up(i, { code: e.target.value.toUpperCase().replace(/\s+/g, '') })} /></div>
+            <div><label htmlFor={`of${i}e`} className="label">Date de fin (optionnelle, incluse)</label><input id={`of${i}e`} type="date" className="input" value={o.ends ?? ''} onChange={e => up(i, { ends: e.target.value })} /></div>
+            <div className="sm:col-span-2"><label htmlFor={`of${i}u`} className="label">Lien (optionnel, https)</label><input id={`of${i}u`} className="input" placeholder="https://boutique.ca/promo" value={o.url ?? ''} onChange={e => up(i, { url: e.target.value.trim() })} />
+              {!!o.url && !/^https:\/\/\S+\.\S+/.test(o.url) && <p className="mt-1 text-xs font-semibold text-twist-magenta">Le lien doit commencer par https:// (sinon il sera ignoré).</p>}</div>
+          </div>
+        )
+      })}
+      {offers.length < 20 && <button type="button" className="btn-ghost justify-self-start" onClick={() => onChange([...offers, blankOffer()])}><Plus size={16} />Ajouter une offre</button>}
+    </fieldset>
+  )
+}
+
+/** Paiement TWIST externe (MODE TEST) : lien de paiement propre au marchand, avec le numéro de commande et le montant dans l'URL. */
+function ExternalPay({ m }: { m: MRow }) {
+  const [on, setOn] = useState(!!m.ext_enabled)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const [copied, setCopied] = useState('')
+  const origin = location.origin
+  const host = (m.data.domain || m.data.url.replace(/^https?:\/\//, '').replace(/\/.*$/, '')).replace(/^www\./, '')
+  const base = `${origin}/#payer-ext/${m.id}`
+  const template = `${base}?order=<no>&amount=<montant>&currency=CAD&return=<url retour>&sig=<signature>`
+  const example = `${base}?order=1042&amount=149.99&currency=CAD&return=${encodeURIComponent(`https://${host}/merci`)}`
+  const toggle = async (v: boolean) => {
+    setBusy(true); setMsg('')
+    const r = await api(`/api/admin/merchants/${m.id}/external`, { enabled: v, mode: 'test' })
+    setBusy(false)
+    if (r.ok) { setOn(v); setMsg(v ? 'Lien de paiement externe activé (mode test).' : 'Lien de paiement externe désactivé.') } else setMsg('Modification impossible.')
+  }
+  const copy = async (k: string, v: string) => { try { await navigator.clipboard.writeText(v); setCopied(k); setTimeout(() => setCopied(''), 1800) } catch { setMsg('Copie impossible : sélectionnez le texte.') } }
+  return (
+    <section className="grid gap-3 rounded-2xl border border-amber-300 p-4 dark:border-amber-500/40" aria-labelledby="ext-h">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 id="ext-h" className="flex items-center gap-2 font-bold"><Link2 size={16} />PAIEMENT TWIST EXTERNE <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold tracking-wider text-amber-800 dark:bg-amber-500/20 dark:text-amber-200">TEST</span></h3>
+        <Toggle checked={on} onChange={v => !busy && toggle(v)} label="Paiement TWIST externe" />
+      </div>
+      <p className="muted">Un lien de paiement propre à ce marchand : le site tiers y envoie le client après une commande, avec le numéro de commande et le montant dans l’adresse. Le client voit le nom du marchand, la commande et le montant (non modifiables), puis entre sa carte, son TWIST CODE et le code SMS.</p>
+      <div className="grid gap-1 sm:grid-cols-2">
+        <p><span className="font-semibold">Mode :</span> Test <span className="muted">(aucun montant prélevé, crédit non réservé)</span></p>
+        <p className="muted"><span className="font-semibold">Réel :</span> pas encore offert</p>
+      </div>
+      {msg && <p role="status" className="font-semibold">{msg}</p>}
+      {on && (
+        <>
+          {!m.has_secret
+            ? <p className="flex gap-2 rounded-xl bg-amber-50 p-3 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200"><AlertTriangle size={16} className="mt-0.5 shrink-0" /><span><b>Liens non signés.</b> Ce marchand n’a pas encore de secret de signature : n’importe qui peut fabriquer un lien avec un autre montant. Acceptable en test seulement. Créez la clé API ci-dessous pour obtenir le secret, puis ajoutez <code>sig</code>. La signature sera obligatoire en mode réel.</span></p>
+            : <p className="flex gap-2 rounded-xl bg-amber-50 p-3 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200"><AlertTriangle size={16} className="mt-0.5 shrink-0" /><span>En test, <code>sig</code> est optionnel : un lien <b>sans</b> <code>sig</code> est accepté mais <b>non signé</b> (montant modifiable par le client). Si <code>sig</code> est présent, il est vérifié. Il sera obligatoire en mode réel.</span></p>}
+          <div>
+            <p className="label">Adresse du marchand</p>
+            <div className="flex gap-2"><code className="input flex-1 overflow-x-auto py-3 font-mono text-xs whitespace-nowrap select-all">{template}</code>
+              <button type="button" className="btn-ghost shrink-0" onClick={() => copy('t', template)}>{copied === 't' ? <CheckCircle2 size={16} /> : <Copy size={16} />}Copier</button></div>
+          </div>
+          <div>
+            <p className="label">Exemple (non signé)</p>
+            <div className="flex gap-2"><code className="input flex-1 overflow-x-auto py-3 font-mono text-xs whitespace-nowrap select-all">{example}</code>
+              <button type="button" className="btn-ghost shrink-0" onClick={() => copy('e', example)}>{copied === 'e' ? <CheckCircle2 size={16} /> : <Copy size={16} />}Copier</button>
+              <a className="btn-ghost shrink-0" href={example} target="_blank" rel="noreferrer"><ExternalLink size={16} />Ouvrir</a></div>
+          </div>
+          <details className="rounded-2xl bg-plum-900/4 p-4 dark:bg-white/5">
+            <summary className="cursor-pointer font-semibold">Mini-guide (pour le développeur du site tiers)</summary>
+            <pre className="mt-3 overflow-x-auto text-xs whitespace-pre-wrap">{`Paramètres (dans l’adresse, après #payer-ext/${m.id}?) :
+  order     numéro de commande : 1 à 64 caractères, lettres, chiffres et . _ - : # /
+  amount    montant en dollars, point décimal, 2 décimales max, entre 0,01 et 10 000 (ex. 149.99)
+  currency  CAD (seule devise acceptée)
+  return    adresse de retour https sur ${host} (ou un sous-domaine), encodée (encodeURIComponent)
+  sig       signature HMAC-SHA256 en hexadécimal (optionnelle en test, obligatoire en réel)
+
+Signature : HMAC-SHA256 du texte "order|amount|currency" avec le secret de signature
+du marchand (le même que celui du webhook). Utilisez le montant exactement comme dans l’URL.
+
+Node.js :
+  const crypto = require('crypto')
+  const order = '1042', amount = '149.99', currency = 'CAD'
+  const sig = crypto.createHmac('sha256', SECRET).update(\`\${order}|\${amount}|\${currency}\`).digest('hex')
+  const url = '${base}?order=' + encodeURIComponent(order) + '&amount=' + amount
+    + '&currency=CAD&return=' + encodeURIComponent('https://${host}/merci') + '&sig=' + sig
+
+PHP :
+  $sig = hash_hmac('sha256', "$order|$amount|$currency", $secret);
+
+Retour : le client revient sur return avec ?order=…&status=…&tx=…&test=1
+  status = pending_approval (paiement accepté, en attente d’approbation TWIST), declined ou cancelled.
+  Ne vous fiez pas qu’à l’URL : le webhook (si configuré) reçoit "transaction.<état>" avec "test": true.
+
+Règles :
+  • Une même commande + même montant réutilise la même transaction tant qu’elle n’est pas expirée.
+  • Une commande déjà payée (en attente d’approbation ou approuvée) est refusée.
+  • Mode test : aucun montant prélevé, le crédit du client n’est pas réservé, jamais « Reflétée ».`}</pre>
+          </details>
+        </>
+      )}
+    </section>
   )
 }
 

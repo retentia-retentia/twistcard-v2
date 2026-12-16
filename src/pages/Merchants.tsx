@@ -1,8 +1,8 @@
 import { motion } from 'framer-motion'
-import { Check, CreditCard, ExternalLink, Gift, Search, Undo2, X } from 'lucide-react'
+import { CalendarClock, Check, Copy, CreditCard, ExternalLink, Gift, Search, Tag, Undo2, X } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { useT } from '../app-state'
-import { categories, contact, merchants, takePendingMerchant, type Category, type Merchant } from '../data'
+import { activeOffers, categories, contact, merchants, takePendingMerchant, type Category, type Merchant, type Offer } from '../data'
 import { Badge, Modal, PageHeader } from '../components/ui'
 
 export function MerchantLogo({ m, className = '' }: { m: Merchant; className?: string }) {
@@ -12,6 +12,27 @@ export function MerchantLogo({ m, className = '' }: { m: Merchant; className?: s
     <div className={`grid place-items-center rounded-2xl ring-1 ring-black/5 ${className}`} style={{ background: m.color, color: m.ink }}>
       <span className="px-3 text-center text-lg leading-tight font-extrabold tracking-tight">{words.length > 2 ? words.slice(0, 2).join(' ') : m.name}</span>
     </div>
+  )
+}
+
+function OfferCard({ o }: { o: Offer }) {
+  const t = useT()
+  const [copied, setCopied] = useState(false)
+  const title = t(o.title.fr || o.title.en, o.title.en || o.title.fr)
+  const text = o.text ? t(o.text.fr || o.text.en, o.text.en || o.text.fr) : ''
+  const ends = o.ends ? new Date(o.ends + 'T12:00:00').toLocaleDateString(t('fr-CA', 'en-CA'), { day: 'numeric', month: 'long', year: 'numeric' }) : ''
+  const copy = async () => { try { await navigator.clipboard.writeText(o.code!); setCopied(true); setTimeout(() => setCopied(false), 1800) } catch { /* presse-papiers refusé */ } }
+  return (
+    <li className="rounded-2xl border border-twist-orange/30 bg-twist-orange/8 p-4 dark:bg-twist-orange/10">
+      <p className="flex items-start gap-2 font-bold"><Tag size={16} className="mt-1 shrink-0 text-twist-orange-dark dark:text-twist-orange" />{title}</p>
+      {text && <p className="mt-1 text-[15px] muted">{text}</p>}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {o.code && <button onClick={copy} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-dashed border-plum-900/30 bg-white px-3 font-mono text-sm font-bold tracking-wider dark:border-white/30 dark:bg-white/6" aria-label={t('Copier le code ', 'Copy code ') + o.code}>
+          {o.code}{copied ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} className="muted" />}</button>}
+        {o.url && <a href={o.url} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center gap-1.5 rounded-xl px-3 text-sm font-semibold underline">{t('Voir l’offre', 'See the offer')}<ExternalLink size={14} /></a>}
+        {ends && <span className="inline-flex items-center gap-1.5 text-xs font-semibold muted"><CalendarClock size={13} />{t('Jusqu’au ', 'Until ')}{ends}</span>}
+      </div>
+    </li>
   )
 }
 
@@ -82,6 +103,7 @@ export function Merchants() {
               <div className="mt-4 flex flex-wrap gap-2">
                 {m.payment ? <Badge tone="green"><CreditCard size={12} />{t('Paiement', 'Payment')}</Badge> : <Badge tone="gray">{t('Avantages seulement', 'Perks only')}</Badge>}
                 {m.perks && <Badge tone="orange"><Gift size={12} />{t('Avantages', 'Perks')}</Badge>}
+                {activeOffers(m).length > 0 && <Badge tone="plum"><Tag size={12} />{t('Offre', 'Offer')}</Badge>}
               </div>
             </motion.button>
           ))}
@@ -97,6 +119,12 @@ export function Merchants() {
               {open.perks && <Badge tone="orange"><Gift size={12} />{t('Avantages pour les membres', 'Member perks')}</Badge>}
             </div>
             <p className="mt-4 leading-relaxed">{open.description}</p>
+            {activeOffers(open).length > 0 && (
+              <section className="mt-5">
+                <h3 className="mb-2 font-bold">{t(activeOffers(open).length > 1 ? 'Offres en cours' : 'Offre en cours', activeOffers(open).length > 1 ? 'Current offers' : 'Current offer')}</h3>
+                <ul className="grid gap-3">{activeOffers(open).map(o => <OfferCard key={o.id} o={o} />)}</ul>
+              </section>
+            )}
             {open.url.includes('localhost') && <p className="mt-4 rounded-2xl bg-plum-50 p-4 text-sm muted dark:bg-white/6">{t('Version locale : la boutique s’ouvre si le serveur twist-commerce tourne sur cet ordi (start.bat).', 'Local version: the shop opens if the twist-commerce server is running on this computer (start.bat).')}</p>}
             <a href={open.url} target="_blank" rel="noreferrer" className="btn-primary mt-6 w-full">{t('Visiter ', 'Visit ')}{open.domain}<ExternalLink size={16} /></a>
           </div>

@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AdminApp } from './admin/Admin'
 import { Checkout } from './pay/Checkout'
+import { ExternalCheckout, parseExtHash } from './pay/ExternalCheckout'
 import { AppProvider, useApp } from './app-state'
 import { Shell } from './components/Shell'
 import { CardPage, TwistCodePage } from './pages/Card'
@@ -40,12 +41,15 @@ const payId = () => window.location.hash.match(/^#payer\/(tx_[\w-]+)/)?.[1] ?? n
 export default function App() {
   const [admin, setAdmin] = useState(isAdminHash)
   const [pay, setPay] = useState(payId)
+  const [hash, setHash] = useState(() => window.location.hash)
+  const ext = useMemo(() => parseExtHash(hash), [hash])
   useEffect(() => {
-    const on = () => { setAdmin(isAdminHash()); setPay(payId()) }
+    const on = () => { setAdmin(isAdminHash()); setPay(payId()); setHash(window.location.hash) }
     window.addEventListener('hashchange', on)
     return () => window.removeEventListener('hashchange', on)
   }, [])
   if (pay) return <Checkout id={pay} />
+  if (ext) return <ExternalCheckout p={ext} />
   if (admin) return <AdminApp />
   return <AppProvider><Router /></AppProvider>
 }
